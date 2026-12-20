@@ -20,7 +20,9 @@
   --snap-icon: #1c1f24;
   --snap-icon-soft: #656d78;
   --snap-status-fg: #000000;
-  --snap-battery-border: rgba(0, 0, 0, 0.45);
+  --snap-battery-track: rgba(0, 0, 0, 0.32);
+  --snap-battery-cap: rgba(0, 0, 0, 0.42);
+  --snap-battery-text: #ffffff;
   --snap-call-divider: #dadfe6;
   --snap-reaction-bg: #f1f3f6;
   --snap-reaction-border: #e2e6ec;
@@ -103,7 +105,9 @@ body {
   --snap-icon: #f1f3f5;
   --snap-icon-soft: #9aa1aa;
   --snap-status-fg: #ffffff;
-  --snap-battery-border: rgba(255, 255, 255, 0.45);
+  --snap-battery-track: rgba(255, 255, 255, 0.34);
+  --snap-battery-cap: rgba(255, 255, 255, 0.45);
+  --snap-battery-text: #000000;
   --snap-call-divider: #353841;
   --snap-reaction-bg: #25272d;
   --snap-reaction-border: #343740;
@@ -123,10 +127,10 @@ body {
   pointer-events: none;
 }
 
-/* ===== iOS Status Bar ===== */
+/* ===== iOS Status Bar (iOS 16+ Bold Clock & Percentage Pill) ===== */
 .ios-statusbar {
   height: 54px;
-  padding: 14px 26px 0;
+  padding: 14px 24px 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -139,11 +143,11 @@ body {
 
 .status-time {
   font-family: var(--font-ios);
-  font-size: 15.5px;
-  font-weight: 600;
-  letter-spacing: -0.3px;
+  font-size: 16.5px;
+  font-weight: 700;
+  letter-spacing: -0.35px;
   color: var(--snap-status-fg);
-  width: 58px;
+  width: 60px;
   text-align: center;
 }
 
@@ -161,26 +165,41 @@ body {
 }
 
 .battery-body {
-  width: 24px;
-  height: 12px;
-  border: 1.3px solid var(--snap-battery-border);
-  border-radius: 3.5px;
-  padding: 1.5px;
+  width: 26px;
+  height: 13px;
+  background: var(--snap-battery-track);
+  border-radius: 4px;
+  position: relative;
+  overflow: hidden;
   display: flex;
   align-items: center;
+  justify-content: center;
 }
 
 .battery-fill {
-  height: 100%;
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
   width: 82%;
   background: var(--snap-status-fg);
-  border-radius: 1.5px;
+}
+
+.battery-pct {
+  position: relative;
+  z-index: 2;
+  font-family: var(--font-ios);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: -0.45px;
+  line-height: 1;
+  color: var(--snap-battery-text);
 }
 
 .battery-cap {
   width: 1.8px;
   height: 4.5px;
-  background: var(--snap-battery-border);
+  background: var(--snap-battery-cap);
   border-radius: 0 1px 1px 0;
 }
 
@@ -366,10 +385,11 @@ body {
   gap: 3px;
 }
 
+/* Flush left edge against the straight vertical rail, rounded right corners */
 .msg-rail-item {
   position: relative;
-  padding: 3px 68px 3px 11px;
-  border-radius: 6px;
+  padding: 3px 88px 3px 11px;
+  border-radius: 0 6px 6px 0;
   transition: background 0.15s ease;
 }
 
@@ -380,7 +400,7 @@ body {
   top: 1px;
   bottom: 1px;
   width: 2.5px;
-  border-radius: 2px;
+  border-radius: 1px;
   background: var(--snap-blue);
 }
 
@@ -402,12 +422,15 @@ body {
   width: 3.5px;
   top: 0;
   bottom: 0;
+  border-radius: 0;
 }
 
+/* Punchier iOS Snapchat Sans chat typography */
 .msg-text {
   font-size: 15.5px;
-  line-height: 1.38;
-  font-weight: 500;
+  line-height: 1.36;
+  font-weight: 600;
+  letter-spacing: -0.1px;
   color: var(--snap-text);
   word-break: break-word;
   white-space: pre-wrap;
@@ -447,7 +470,7 @@ body {
   top: 2px;
   bottom: 2px;
   width: 2.5px;
-  border-radius: 2px;
+  border-radius: 1.5px;
   background: var(--snap-muted);
 }
 
@@ -514,7 +537,6 @@ body {
   margin: 0;
 }
 
-/* Inline Reaction Picker (Edit Mode Only) */
 .reaction-picker-bar {
   display: flex;
   align-items: center;
@@ -719,7 +741,7 @@ body {
   letter-spacing: 0.02em;
 }
 
-/* Pixel-accurate miniature of full-screen 393px caption bar (176 / 393 = 0.4478) */
+/* Pixel-accurate miniature of slim 393px Snapchat caption bar (176 / 393 = 0.4478) */
 .chat-media-caption {
   position: absolute;
   left: 50%;
@@ -729,11 +751,11 @@ body {
   transform-origin: center center;
   background: rgba(0, 0, 0, 0.64);
   color: #fff;
-  font-size: 16px;
-  font-weight: 500;
-  line-height: 1.35;
+  font-size: 15.5px;
+  font-weight: 400;
+  line-height: 1.32;
   text-align: center;
-  padding: 9px 16px;
+  padding: 7px 14px;
   word-break: break-word;
   pointer-events: none;
 }
@@ -998,26 +1020,10 @@ body {
   background: rgba(0, 0, 0, 0.25);
 }
 
+/* Hide countdown ring on video snaps & direct media */
+.snap-viewer.hide-timer .snap-viewer-timer,
 .snap-viewer.media-mode .snap-viewer-timer {
   display: none;
-}
-
-.snap-viewer-close {
-  display: none;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.2);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  color: #fff;
-  align-items: center;
-  justify-content: center;
-  line-height: 0;
-}
-
-.snap-viewer.media-mode .snap-viewer-close {
-  display: flex;
 }
 
 .snap-viewer-more {
@@ -1030,6 +1036,7 @@ body {
   filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.6));
 }
 
+/* Slim authentic classic Snapchat black caption bar */
 .snap-viewer-caption {
   position: absolute;
   left: 0;
@@ -1039,10 +1046,10 @@ body {
   background: rgba(0, 0, 0, 0.64);
   color: #fff;
   text-align: center;
-  padding: 9px 16px;
-  font-size: 16px;
-  font-weight: 500;
-  line-height: 1.35;
+  padding: 7px 14px;
+  font-size: 15.5px;
+  font-weight: 400;
+  line-height: 1.32;
   word-break: break-word;
   z-index: 10;
   display: none;
@@ -1069,7 +1076,12 @@ body {
 .snap-viewer-reply-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+}
+
+/* Own sent snaps hide Send a chat reply row */
+.snap-viewer.own-snap .snap-viewer-reply-row {
+  display: none;
 }
 
 .snap-viewer-reply-pill {
@@ -1100,6 +1112,15 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
+}
+
+.snap-viewer-bookmark {
+  display: none;
+}
+
+.snap-viewer.media-mode .snap-viewer-bookmark {
+  display: flex;
 }
 
 .snap-viewer-home-pill {
