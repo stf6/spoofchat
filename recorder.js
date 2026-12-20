@@ -1,17 +1,23 @@
 (() => {
   const FRAME_W = 393;
   const FRAME_H = 852;
-  const DPR = 2; // 786 x 1704 crisp HD export
   const FONT_STACK =
     '"Avenir Next", "Plus Jakarta Sans", "Nunito Sans", -apple-system, BlinkMacSystemFont, sans-serif';
 
+  const QUALITY_PRESETS = {
+    hd1080: { width: 1080, height: 2340, bitrate: 12_000_000, fps: 30 },
+    hd720: { width: 786, height: 1704, bitrate: 6_000_000, fps: 30 },
+  };
+
   let recorder = null;
+  let canvasStream = null;
   let rafId = null;
   let chunks = [];
   let timerInterval = null;
   let startMs = 0;
   let canvasEl = null;
   let ctx = null;
+  let activePreset = QUALITY_PRESETS.hd1080;
   let audioCtx = null;
   let mediaAudioSource = null;
   let audioDest = null;
@@ -22,9 +28,11 @@
   function pickMimeType() {
     if (!window.MediaRecorder) return "";
     const list = [
+      "video/mp4;codecs=avc1.640028,mp4a.40.2",
       "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
       "video/mp4",
       "video/webm;codecs=vp9,opus",
+      "video/webm;codecs=h264,opus",
       "video/webm;codecs=vp8,opus",
       "video/webm",
     ];
@@ -128,7 +136,6 @@
       return lines;
     }
 
-    // Group characters by visual line top
     const lines = [];
     let lineStart = 0;
     let curTop = null;
@@ -286,14 +293,12 @@
     c.fillStyle = p.surface;
     c.fillRect(0, 0, FRAME_W, 54);
 
-    // Clock
     c.fillStyle = p.statusFg;
     c.font = `600 15.5px -apple-system, "Plus Jakarta Sans", sans-serif`;
     c.textAlign = "center";
     c.textBaseline = "middle";
     c.fillText((timeEl ? timeEl.textContent : "9:41").trim(), 55, 34);
 
-    // Cellular Signal Bars
     const sigX = 301;
     const sigY = 28;
     const heights = [4.5, 6.5, 9, 11.5];
@@ -303,7 +308,6 @@
       c.fill();
     });
 
-    // Wi-Fi
     const wx = 331;
     const wy = 38.5;
     c.fillStyle = p.statusFg;
@@ -320,7 +324,6 @@
     c.arc(wx, wy, 7.8, -Math.PI * 0.78, -Math.PI * 0.22);
     c.stroke();
 
-    // Battery
     const bx = 345;
     const by = 28;
     roundRect(c, bx, by, 24, 12, 3.5);
@@ -364,16 +367,13 @@
       drawRichText(c, subEl, fRect, sX, sY, p.muted);
     }
 
-    // Call / Video Pill
     roundRect(c, 265, y0 + 9, 89, 36, 18);
     c.fillStyle = p.tint;
     c.fill();
 
-    // Divider
     c.fillStyle = p.callDivider;
     c.fillRect(309, y0 + 18, 1, 18);
 
-    // Solid Phone Handset Icon
     c.save();
     c.translate(279, y0 + 18);
     c.scale(0.75, 0.75);
@@ -384,7 +384,6 @@
     c.fill(phonePath);
     c.restore();
 
-    // Solid Video Camera Icon
     c.save();
     c.translate(321, y0 + 17);
     c.scale(0.82, 0.82);
@@ -397,7 +396,6 @@
     c.fill(camTri);
     c.restore();
 
-    // Right Chevron
     c.strokeStyle = p.iconSoft;
     c.lineWidth = 2.3;
     c.lineCap = "round";
@@ -416,7 +414,6 @@
     c.fillStyle = p.divider;
     c.fillRect(0, compY, FRAME_W, 1);
 
-    // Camera Circle
     c.fillStyle = p.tint;
     c.beginPath();
     c.arc(29, compY + 26, 19, 0, Math.PI * 2);
@@ -432,7 +429,6 @@
     c.fill(camPath);
     c.restore();
 
-    // Send a chat Pill
     roundRect(c, 56, compY + 7, 210, 38, 19);
     c.fillStyle = p.tint;
     c.fill();
@@ -443,7 +439,6 @@
     c.textBaseline = "middle";
     c.fillText("Send a chat", 70, compY + 26.5);
 
-    // Mic icon inside pill
     c.save();
     c.translate(240, compY + 17.5);
     c.scale(0.7, 0.7);
@@ -456,7 +451,6 @@
     c.fill(micBase);
     c.restore();
 
-    // Smiley icon
     c.strokeStyle = p.icon;
     c.lineWidth = 1.9;
     c.beginPath();
@@ -471,7 +465,6 @@
     c.arc(286, compY + 26.2, 4.2, 0.2, Math.PI - 0.2);
     c.stroke();
 
-    // Double-photo Gallery icon
     c.strokeStyle = p.icon;
     c.lineWidth = 1.8;
     roundRect(c, 310, compY + 17, 13.5, 13.5, 3);
@@ -486,7 +479,6 @@
     c.arcTo(315, compY + 33.5, 315, compY + 30.5, 3);
     c.stroke();
 
-    // Plus circle
     c.fillStyle = p.tint;
     c.beginPath();
     c.arc(363, compY + 26, 16, 0, Math.PI * 2);
@@ -501,7 +493,6 @@
     c.lineTo(369, compY + 26);
     c.stroke();
 
-    // Home indicator pill
     roundRect(c, (FRAME_W - 134) / 2, FRAME_H - 13, 134, 5, 2.5);
     c.fillStyle = p.statusFg;
     c.fill();
@@ -568,13 +559,11 @@
           c.fill();
         }
 
-        // Left vertical rail bar
         const railW = isSaved ? 3.5 : 2.5;
         roundRect(c, ir.x, ir.y + (isSaved ? 0 : 1), railW, ir.h - (isSaved ? 0 : 2), 1.5);
         c.fillStyle = accent;
         c.fill();
 
-        // Quoted Reply Block
         const qBox = itemEl.querySelector(".reply-quote-box");
         if (qBox) {
           const qr = rel(qBox);
@@ -606,13 +595,11 @@
           }
         }
 
-        // Text message
         const msgText = itemEl.querySelector(".msg-text");
         if (msgText) {
           drawRichText(c, msgText, fRect, sX, sY, p.text);
         }
 
-        // Optional status tag
         const msgStatus = itemEl.querySelector(".msg-status");
         if (msgStatus) {
           const msr = rel(msgStatus);
@@ -623,7 +610,6 @@
           c.fillText(msgStatus.textContent.trim().toUpperCase(), msr.x, msr.y + msr.h / 2);
         }
 
-        // Tap-to-View Snap Tile
         const snapCard = itemEl.querySelector(".snap-card");
         if (snapCard) {
           const scr = rel(snapCard);
@@ -660,7 +646,6 @@
           }
         }
 
-        // Direct Chat Media Thumbnail
         const mediaCard = itemEl.querySelector(".chat-media-card");
         if (mediaCard) {
           const mcr = rel(mediaCard);
@@ -725,7 +710,6 @@
           c.stroke();
         }
 
-        // Apple-Emoji Reaction Pills
         const pills = itemEl.querySelectorAll(".reaction-pill");
         for (const pill of pills) {
           const pr = rel(pill);
@@ -790,13 +774,12 @@
     c.fillStyle = "#000000";
     c.fillRect(0, 0, FRAME_W, FRAME_H);
 
-    if (vid && vid.style.display !== "none" && vid.readyState >= 2) {
+    if (vid && vid.style.display !== "none" && vid.readyState >= 1 && vid.videoWidth > 0) {
       drawMediaFit(c, vid, 0, 0, FRAME_W, FRAME_H, fit);
     } else if (img && img.style.display !== "none" && img.complete && img.naturalWidth > 0) {
       drawMediaFit(c, img, 0, 0, FRAME_W, FRAME_H, fit);
     }
 
-    // Top scrim gradient
     const topGrad = c.createLinearGradient(0, 0, 0, 145);
     topGrad.addColorStop(0, "rgba(0,0,0,0.62)");
     topGrad.addColorStop(0.65, "rgba(0,0,0,0.22)");
@@ -804,7 +787,6 @@
     c.fillStyle = topGrad;
     c.fillRect(0, 0, FRAME_W, 145);
 
-    // Progress bar
     if (!(isMediaMode && isMediaPhoto)) {
       roundRect(c, 14, 54, FRAME_W - 28, 2.5, 1.25);
       c.fillStyle = "rgba(255,255,255,0.35)";
@@ -819,7 +801,6 @@
       }
     }
 
-    // Sender Avatar, Name, Time
     const avEl = document.getElementById("viewerAvatar");
     const nameEl = document.getElementById("viewerName");
     const timeEl = document.getElementById("viewerTime");
@@ -835,9 +816,8 @@
 
     c.fillStyle = "rgba(255,255,255,0.85)";
     c.font = `500 12px ${FONT_STACK}`;
-    c.fillText((timeEl ? timeEl.textContent : "").trim(), 57 + nw + 6, 84.5);
+    c.fillText((timeEl ? timeEl.textContent : "").trim(), 57 + nw + 8, 84.5);
 
-    // Right controls: Close X (media mode) OR Countdown Ring (snap mode) + 3 dots
     if (isMediaMode) {
       c.fillStyle = "rgba(255,255,255,0.22)";
       c.beginPath();
@@ -869,7 +849,6 @@
       c.fillText((timerEl ? timerEl.textContent : "5").trim(), 330, 84.5);
     }
 
-    // 3 vertical dots
     c.fillStyle = "rgba(255,255,255,0.95)";
     [77.5, 84, 90.5].forEach((dy) => {
       c.beginPath();
@@ -877,7 +856,6 @@
       c.fill();
     });
 
-    // Caption bar
     const capEl = document.getElementById("viewerCaption");
     if (capEl && capEl.classList.contains("has-text")) {
       const cr = capEl.getBoundingClientRect();
@@ -888,7 +866,6 @@
       drawRichText(c, capEl, fRect, sX, sY, "#ffffff");
     }
 
-    // Bottom reply pill + send icon + home bar
     const botGrad = c.createLinearGradient(0, FRAME_H - 110, 0, FRAME_H);
     botGrad.addColorStop(0, "rgba(0,0,0,0)");
     botGrad.addColorStop(1, "rgba(0,0,0,0.55)");
@@ -938,13 +915,17 @@
 
     const sX = FRAME_W / fRect.width;
     const sY = FRAME_H / fRect.height;
+    const scaleX = activePreset.width / FRAME_W;
+    const scaleY = activePreset.height / FRAME_H;
     const isDark = phoneFrame.classList.contains("dark-mode");
     const hideIsland = phoneFrame.classList.contains("hide-island");
     const viewer = document.getElementById("snapViewer");
     const p = getPalette(isDark);
 
     ctx.save();
-    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
 
     if (viewer && viewer.classList.contains("active")) {
       drawSnapViewer(ctx, fRect, sX, sY);
@@ -980,11 +961,14 @@
       }
       if (!mediaAudioSource) {
         mediaAudioSource = audioCtx.createMediaElementSource(vid);
-        audioDest = audioCtx.createMediaStreamDestination();
         mediaAudioSource.connect(audioCtx.destination);
+      }
+      if (!audioDest) {
+        audioDest = audioCtx.createMediaStreamDestination();
         mediaAudioSource.connect(audioDest);
       }
-      return audioDest.stream.getAudioTracks()[0] || null;
+      const track = audioDest.stream.getAudioTracks()[0];
+      return track && track.readyState === "live" ? track : null;
     } catch (err) {
       console.warn("Audio routing fallback (video-only):", err);
       return null;
@@ -999,7 +983,9 @@
     if (bar && link) {
       link.href = url;
       link.download = filename;
-      if (label) label.textContent = `Recording ready (.${ext})`;
+      if (label) {
+        label.textContent = `${activePreset.width}×${activePreset.height} ready (.${ext})`;
+      }
       bar.classList.add("active");
     }
 
@@ -1009,6 +995,17 @@
     document.body.appendChild(a);
     a.click();
     a.remove();
+  }
+
+  function cleanupCanvasStream() {
+    if (canvasStream) {
+      canvasStream.getVideoTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch (_) {}
+      });
+      canvasStream = null;
+    }
   }
 
   function stop() {
@@ -1025,51 +1022,66 @@
     if (recorder && recorder.state !== "inactive") {
       try {
         recorder.stop();
-      } catch (_) {}
+      } catch (_) {
+        cleanupCanvasStream();
+      }
+    } else {
+      cleanupCanvasStream();
     }
     const pill = document.getElementById("capturePill");
     if (pill) pill.classList.remove("active");
   }
 
-  async function start(onFinish, showToast) {
+  async function start(options, onFinish, showToast) {
     if (isRecording) return;
     if (!window.MediaRecorder) {
       if (showToast) showToast("This browser does not support MediaRecorder.");
       return;
     }
 
+    const qualityKey = (options && options.quality) || "hd1080";
+    activePreset = QUALITY_PRESETS[qualityKey] || QUALITY_PRESETS.hd1080;
     lineCache = new WeakMap();
 
     if (!canvasEl) {
       canvasEl = document.createElement("canvas");
-      canvasEl.width = FRAME_W * DPR;
-      canvasEl.height = FRAME_H * DPR;
-      ctx = canvasEl.getContext("2d", { alpha: false });
     }
+    if (canvasEl.width !== activePreset.width || canvasEl.height !== activePreset.height) {
+      canvasEl.width = activePreset.width;
+      canvasEl.height = activePreset.height;
+    }
+    ctx = canvasEl.getContext("2d", { alpha: false });
 
     if (typeof canvasEl.captureStream !== "function") {
       if (showToast) showToast("Canvas video capture is unsupported on this browser.");
       return;
     }
 
-    // Render initial frame before starting stream
     renderFrame();
 
-    const stream = canvasEl.captureStream(30);
+    cleanupCanvasStream();
+    canvasStream = canvasEl.captureStream(activePreset.fps);
+    const tracks = [...canvasStream.getVideoTracks()];
     const audioTrack = setupViewerAudioTrack();
     if (audioTrack) {
-      stream.addTrack(audioTrack);
+      tracks.push(audioTrack);
     }
+    const combinedStream = new MediaStream(tracks);
 
     const mimeType = pickMimeType();
     chunks = [];
 
     try {
       recorder = mimeType
-        ? new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 5_000_000 })
-        : new MediaRecorder(stream);
+        ? new MediaRecorder(combinedStream, {
+            mimeType,
+            videoBitsPerSecond: activePreset.bitrate,
+          })
+        : new MediaRecorder(combinedStream, {
+            videoBitsPerSecond: activePreset.bitrate,
+          });
     } catch (_) {
-      recorder = new MediaRecorder(stream);
+      recorder = new MediaRecorder(combinedStream);
     }
 
     recorder.ondataavailable = (e) => {
@@ -1080,11 +1092,16 @@
       const finalType = (recorder && recorder.mimeType) || mimeType || "video/webm";
       const ext = finalType.includes("mp4") ? "mp4" : "webm";
       const blob = new Blob(chunks, { type: finalType });
+      cleanupCanvasStream();
+      recorder = null;
+
       if (blob.size > 0) {
         if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
         lastBlobUrl = URL.createObjectURL(blob);
         triggerDownload(lastBlobUrl, ext);
-        if (showToast) showToast(`Saved 2x HD UI video (.${ext})!`);
+        if (showToast) {
+          showToast(`Saved ${activePreset.width}×${activePreset.height} HD video (.${ext})!`);
+        }
       } else if (showToast) {
         showToast("Recording was empty — try recording for at least 1 second.");
       }
