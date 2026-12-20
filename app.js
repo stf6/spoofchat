@@ -13,6 +13,7 @@
     iosStatusBar: $("iosStatusBar"),
     statusTime: $("statusTime"),
     batteryFill: $("batteryFill"),
+    batteryPct: $("batteryPct"),
     headerAvatar: $("headerAvatar"),
     headerContactName: $("headerContactName"),
     headerContactSub: $("headerContactSub"),
@@ -29,7 +30,6 @@
     viewerName: $("viewerName"),
     viewerTime: $("viewerTime"),
     viewerTimer: $("viewerTimer"),
-    viewerClose: $("viewerClose"),
     viewerCaption: $("viewerCaption"),
 
     btnRecordMode: $("btnRecordMode"),
@@ -66,6 +66,8 @@
     btnMediaDirect: $("btnMediaDirect"),
     inputSnapFile: $("inputSnapFile"),
     inputSnapCaption: $("inputSnapCaption"),
+    inputSnapCaptionY: $("inputSnapCaptionY"),
+    captionYValue: $("captionYValue"),
     inputSnapTime: $("inputSnapTime"),
     inputSnapDuration: $("inputSnapDuration"),
     photoSecsField: $("photoSecsField"),
@@ -392,7 +394,6 @@
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === "object") {
           const loadedSettings = { ...defaultSettings, ...(parsed.settings || {}) };
-          // One-time upgrade so existing users get 3x Retina & keep Opened snaps intact in Record Mode
           if (!parsed.settings || !parsed.settings.v2DefaultsApplied) {
             loadedSettings.recordQuality = "retina3x";
             loadedSettings.autoResetSnaps = false;
@@ -459,8 +460,9 @@
         type: "snap",
         sender: "me",
         mediaType: "video",
-        inlineSrc: createDemoSvgDataUrl("SENT SNAP", "Tap to replay anytime", "#2a1b4e", "#9b55d6"),
+        inlineSrc: createDemoSvgDataUrl("SENT SNAP", "Own sent snap (no reply bar)", "#2a1b4e", "#9b55d6"),
         caption: "look what happened 😭",
+        captionY: 62,
         timeLabel: "4m ago",
         duration: 5,
         opened: true,
@@ -472,6 +474,7 @@
         mediaType: "photo",
         inlineSrc: createDemoSvgDataUrl("CHAT MEDIA", "Tap thumbnail to expand", "#12263a", "#e06c9f"),
         caption: "saved straight from camera roll 👀",
+        captionY: 56,
         timeLabel: "2m ago",
         reactions: ["❤️"],
       },
@@ -571,12 +574,17 @@
     els.typingLabel.textContent = `${s.contactName || "Maya"} is typing`;
     els.statusTime.textContent = s.statusTime || "9:41";
 
-    const batt = Math.max(5, Math.min(100, Number(s.battery) || 82));
+    const batt = Math.max(5, Math.min(100, Math.round(Number(s.battery) || 82)));
     els.batteryFill.style.width = `${batt}%`;
+    if (els.batteryPct) {
+      els.batteryPct.textContent = String(batt);
+    }
     if (batt <= 20) {
       els.batteryFill.style.background = isDark ? "#ff453a" : "#ff3b30";
+      if (els.batteryPct) els.batteryPct.style.color = "#ffffff";
     } else {
       els.batteryFill.style.background = isDark ? "#ffffff" : "#000000";
+      if (els.batteryPct) els.batteryPct.style.color = isDark ? "#000000" : "#ffffff";
     }
 
     const scale = Number(s.scale) || 1;
@@ -656,7 +664,12 @@
       const sub = document.createElement("div");
       sub.className = "snap-card-sub";
       if (item.opened) {
-        sub.textContent = item.timeLabel ? `Tap to replay · ${item.timeLabel}` : "Tap to replay";
+        // Real Snapchat only shows "Tap to replay" on received snaps; own sent snaps show just the timestamp
+        if (item.sender === "me") {
+          sub.textContent = item.timeLabel || "Just now";
+        } else {
+          sub.textContent = item.timeLabel ? `Tap to replay · ${item.timeLabel}` : "Tap to replay";
+        }
       } else {
         sub.textContent = item.timeLabel ? `Tap to view · ${item.timeLabel}` : "Tap to view";
       }
@@ -717,6 +730,8 @@
       if (item.caption && item.caption.trim()) {
         const cap = document.createElement("div");
         cap.className = "chat-media-caption";
+        const capY = Number.isFinite(Number(item.captionY)) ? Number(item.captionY) : 56;
+        cap.style.top = `${capY}%`;
         cap.innerHTML = renderAppleEmojiHtml(item.caption.trim());
         card.appendChild(cap);
       }
@@ -769,7 +784,6 @@
     const actions = document.createElement("div");
     actions.className = "msg-actions";
 
-    // For Snaps: 1-tap toggle between Opened and New/Delivered
     if (item.type === "snap") {
       const toggleStateBtn = document.createElement("button");
       toggleStateBtn.type = "button";
@@ -973,7 +987,7 @@
     els.viewerImage.style.display = "none";
     els.viewerVideo.style.display = "none";
     els.viewerProgress.style.width = "0%";
-    els.snapViewer.classList.remove("active", "media-mode", "media-photo");
+    els.snapViewer.classList.remove("active", "media-mode", "media-photo", "own-snap", "hide-timer");
 
     if (markOpened && !activeViewerIsDirectMedia && activeSnapId) {
       const snap = state.messages.find((m) => m.id === activeSnapId);
@@ -991,6 +1005,7 @@
     const isMe = item.sender === "me";
     const displayName = isMe ? "Me" : state.settings.contactName || "Maya";
 
+    els.snapViewer.classList.toggle("own-snap", isMe);
     els.viewerName.textContent = displayName;
     els.viewerTime.textContent = item.timeLabel || "Just now";
     renderAvatarInto(
@@ -998,6 +1013,9 @@
       displayName,
       isMe ? "" : state.settings.avatarDataUrl
     );
+
+    const capY = Number.isFinite(Number(item.captionY)) ? Number(item.captionY) : 56;
+    els.viewerCaption.style.top = `${capY}%`;
 
     if (item.caption && item.caption.trim()) {
       els.viewerCaption.innerHTML = renderAppleEmojiHtml(item.caption.trim());
@@ -1008,7 +1026,6 @@
     }
   }
 
-  // Opened snaps remain playable/replayable in both Edit Mode and Record Mode
   function openSnap(snap) {
     const src = mediaUrls.get(snap.id) || snap.inlineSrc;
     if (!src) {
@@ -1022,10 +1039,11 @@
 
     els.viewerProgress.style.width = "0%";
     els.snapViewer.classList.remove("media-mode", "media-photo");
+    // Circular timer ring only appears on timed photo snaps, not video snaps
+    els.snapViewer.classList.toggle("hide-timer", snap.mediaType === "video");
     els.snapViewer.classList.add("active");
 
     if (snap.mediaType === "video") {
-      els.viewerTimer.textContent = "•";
       playViewerVideo(src, false, () => stopSnapViewer(true));
 
       const tickVideo = () => {
@@ -1034,8 +1052,6 @@
         if (vid.duration && isFinite(vid.duration)) {
           const pct = Math.min(100, (vid.currentTime / vid.duration) * 100);
           els.viewerProgress.style.width = `${pct}%`;
-          const remaining = Math.max(0, Math.ceil(vid.duration - vid.currentTime));
-          els.viewerTimer.textContent = String(remaining);
         }
         viewerRaf = requestAnimationFrame(tickVideo);
       };
@@ -1078,7 +1094,7 @@
     populateViewerHeader(item);
 
     els.viewerProgress.style.width = "0%";
-    els.snapViewer.classList.add("active", "media-mode");
+    els.snapViewer.classList.add("active", "media-mode", "hide-timer");
     els.snapViewer.classList.toggle("media-photo", item.mediaType !== "video");
 
     if (item.mediaType === "video") {
@@ -1242,6 +1258,12 @@
       });
     }
 
+    if (els.inputSnapCaptionY && els.captionYValue) {
+      els.inputSnapCaptionY.addEventListener("input", () => {
+        els.captionYValue.textContent = `${els.inputSnapCaptionY.value}%`;
+      });
+    }
+
     els.iosStatusBar.addEventListener("click", () => {
       if (document.body.classList.contains("record-mode")) {
         if (window.SpoofChatRecorder && window.SpoofChatRecorder.isActive()) {
@@ -1397,6 +1419,8 @@
         if (poster) posterUrls.set(id, poster);
       }
 
+      const captionY = els.inputSnapCaptionY ? Number(els.inputSnapCaptionY.value) || 56 : 56;
+
       const item =
         activeMediaMode === "media"
           ? {
@@ -1405,6 +1429,7 @@
               sender: activeSender,
               mediaType,
               caption: els.inputSnapCaption.value.trim(),
+              captionY,
               timeLabel: els.inputSnapTime.value.trim() || "Just now",
               videoDurationLabel,
             }
@@ -1414,6 +1439,7 @@
               sender: activeSender,
               mediaType,
               caption: els.inputSnapCaption.value.trim(),
+              captionY,
               timeLabel: els.inputSnapTime.value.trim() || "Just now",
               duration: Math.max(1, Number(els.inputSnapDuration.value) || 5),
               opened: Boolean(els.chkSnapStartOpened && els.chkSnapStartOpened.checked),
