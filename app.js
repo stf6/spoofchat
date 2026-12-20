@@ -35,6 +35,7 @@
     btnRecordMode: $("btnRecordMode"),
     btnCaptureUi: $("btnCaptureUi"),
     selectRecordQuality: $("selectRecordQuality"),
+    selectRecordFps: $("selectRecordFps"),
     chkSquareRecord: $("chkSquareRecord"),
     chkShowIsland: $("chkShowIsland"),
     chkAutoResetSnaps: $("chkAutoResetSnaps"),
@@ -104,6 +105,7 @@
     showIsland: false,
     autoResetSnaps: false,
     recordQuality: "retina3x",
+    recordFps: 30,
     v2DefaultsApplied: true,
     contactName: "Maya",
     contactSub: "",
@@ -402,6 +404,7 @@
           if (!["retina3x", "ultra", "hd1080"].includes(loadedSettings.recordQuality)) {
             loadedSettings.recordQuality = "retina3x";
           }
+          loadedSettings.recordFps = Number(loadedSettings.recordFps) === 60 ? 60 : 30;
           state.settings = loadedSettings;
           state.messages = Array.isArray(parsed.messages) ? parsed.messages : [];
           saveState();
@@ -541,6 +544,53 @@
     renderFeed(false);
   }
 
+  // ===== Dynamic Recording Preset Labels (Smart Bitrate Scaling for 30/60 fps) =====
+  function getPresetMetaSafe(qualityKey, fps) {
+    const rec = window.SpoofChatRecorder;
+    if (rec && typeof rec.getPresetMeta === "function") {
+      return rec.getPresetMeta(qualityKey, fps);
+    }
+    const table = {
+      retina3x: { width: 1180, height: 2556, label: "3x Retina", b30: 10, b60: 13.5 },
+      ultra: { width: 1368, height: 2964, label: "Ultra Sharp", b30: 13.5, b60: 18 },
+      hd1080: { width: 1080, height: 2340, label: "Full HD", b30: 7.5, b60: 10 },
+    };
+    const row = table[qualityKey] || table.retina3x;
+    const safeFps = Number(fps) === 60 ? 60 : 30;
+    return {
+      width: row.width,
+      height: row.height,
+      label: row.label,
+      fps: safeFps,
+      mbps: safeFps === 60 ? row.b60 : row.b30,
+    };
+  }
+
+  function updateRecordUiLabels() {
+    const fps = Number(state.settings.recordFps) === 60 ? 60 : 30;
+    const quality = state.settings.recordQuality || "retina3x";
+
+    if (els.selectRecordQuality) {
+      Array.from(els.selectRecordQuality.options).forEach((opt) => {
+        const m = getPresetMetaSafe(opt.value, fps);
+        opt.textContent = `${m.width}×${m.height} (${m.mbps} Mbps)`;
+      });
+    }
+
+    const active = getPresetMetaSafe(quality, fps);
+    if (els.btnCaptureUi) {
+      els.btnCaptureUi.textContent = `Record UI Frame Only (${active.label} · ${fps} fps)`;
+    }
+    if (els.captureHint) {
+      const estMb = Math.round((active.mbps * 15) / 8);
+      let hint = `iPhone ${active.label} · ${active.width}×${active.height} @ ${fps} fps · ${active.mbps} Mbps (~${estMb} MB per 15s).`;
+      if (quality === "ultra" && fps === 60) {
+        hint += " Note: Ultra + 60 fps approaches H.264 Level 5.1 limits and may drop frames on some tablets.";
+      }
+      els.captureHint.textContent = hint;
+    }
+  }
+
   // ===== UI Rendering =====
   function renderAvatarInto(container, name, dataUrl) {
     container.innerHTML = "";
@@ -568,6 +618,8 @@
     els.chkShowIsland.checked = Boolean(s.showIsland);
     if (els.chkAutoResetSnaps) els.chkAutoResetSnaps.checked = Boolean(s.autoResetSnaps);
     if (els.selectRecordQuality) els.selectRecordQuality.value = s.recordQuality || "retina3x";
+    if (els.selectRecordFps) els.selectRecordFps.value = String(Number(s.recordFps) === 60 ? 60 : 30);
+    updateRecordUiLabels();
 
     els.headerContactName.textContent = s.contactName || "Maya";
     els.headerContactSub.innerHTML = renderAppleEmojiHtml(s.contactSub || "");
@@ -664,7 +716,6 @@
       const sub = document.createElement("div");
       sub.className = "snap-card-sub";
       if (item.opened) {
-        // Real Snapchat only shows "Tap to replay" on received snaps; own sent snaps show just the timestamp
         if (item.sender === "me") {
           sub.textContent = item.timeLabel || "Just now";
         } else {
@@ -1039,7 +1090,6 @@
 
     els.viewerProgress.style.width = "0%";
     els.snapViewer.classList.remove("media-mode", "media-photo");
-    // Circular timer ring only appears on timed photo snaps, not video snaps
     els.snapViewer.classList.toggle("hide-timer", snap.mediaType === "video");
     els.snapViewer.classList.add("active");
 
@@ -1152,7 +1202,10 @@
     document.body.classList.add("record-mode");
     requestAnimationFrame(() => {
       window.SpoofChatRecorder.start(
-        { quality: state.settings.recordQuality || "retina3x" },
+        {
+          quality: state.settings.recordQuality || "retina3x",
+          fps: Number(state.settings.recordFps) === 60 ? 60 : 30,
+        },
         () => {
           document.body.classList.remove("record-mode");
         },
@@ -1236,6 +1289,15 @@
       els.selectRecordQuality.addEventListener("change", () => {
         state.settings.recordQuality = els.selectRecordQuality.value;
         saveState();
+        updateRecordUiLabels();
+      });
+    }
+
+    if (els.selectRecordFps) {
+      els.selectRecordFps.addEventListener("change", () => {
+        state.settings.recordFps = Number(els.selectRecordFps.value) === 60 ? 60 : 30;
+        saveState();
+        updateRecordUiLabels();
       });
     }
 
