@@ -219,6 +219,31 @@
     return parts.join("");
   }
 
+  // ===== Authentic iOS Snapchat Snap Icons (Arrow = Sent, Square = Received) =====
+  function createSnapIconSvg(sender, opened) {
+    if (sender === "me") {
+      // Sent snap: solid or hollow right-pointing rounded triangle arrow
+      if (opened) {
+        return `<svg width="15" height="15" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+          <path d="M4.2 3.1c0-.95 1.04-1.53 1.85-1.03l9.2 5.63c.77.47.77 1.59 0 2.06l-9.2 5.63c-.81.5-1.85-.08-1.85-1.03V3.1Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        </svg>`;
+      }
+      return `<svg width="15" height="15" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
+        <path d="M3.6 2.95c0-1.02 1.12-1.65 1.99-1.12l9.75 5.97c.83.51.83 1.71 0 2.22l-9.75 5.97c-.87.53-1.99-.1-1.99-1.12V2.95Z"/>
+      </svg>`;
+    }
+
+    // Received snap: solid or hollow rounded square
+    if (opened) {
+      return `<svg width="15" height="15" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+        <rect x="2.6" y="2.6" width="12.8" height="12.8" rx="3.2" stroke="currentColor" stroke-width="2.1"/>
+      </svg>`;
+    }
+    return `<svg width="15" height="15" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
+      <rect x="2" y="2" width="14" height="14" rx="3.6"/>
+    </svg>`;
+  }
+
   // ===== Persistence =====
   function saveState() {
     try {
@@ -279,7 +304,18 @@
         sender: "me",
         text: "swear it was an accident 😂😂",
         saved: true,
-        status: "Opened",
+        status: "",
+      },
+      {
+        id: uid(),
+        type: "snap",
+        sender: "me",
+        mediaType: "video",
+        inlineSrc: createDemoSnapSvgDataUrl(),
+        caption: "look what happened 😭",
+        timeLabel: "4m ago",
+        duration: 5,
+        opened: true,
       },
       {
         id: uid(),
@@ -302,7 +338,7 @@
       },
     ];
     saveState();
-    renderAll();
+    renderAll(true);
   }
 
   function uid() {
@@ -345,12 +381,106 @@
     els.inputScale.value = String(scale);
   }
 
+  function buildRailItemElement(item) {
+    const rail = document.createElement("div");
+    rail.className = "msg-rail-item" + (item.type === "chat" && item.saved ? " saved" : "");
+
+    if (item.type === "chat") {
+      const txt = document.createElement("div");
+      txt.className = "msg-text";
+      txt.innerHTML = renderAppleEmojiHtml(item.text);
+      rail.appendChild(txt);
+
+      rail.addEventListener("click", () => {
+        if (document.body.classList.contains("record-mode")) return;
+        item.saved = !item.saved;
+        saveState();
+        renderFeed(false);
+      });
+
+      if (item.status) {
+        const st = document.createElement("div");
+        st.className = "msg-status";
+        st.textContent = item.status;
+        rail.appendChild(st);
+      }
+    } else if (item.type === "snap") {
+      const card = document.createElement("div");
+      const mediaClass = item.mediaType === "video" ? "video" : "photo";
+      card.className = `snap-card ${mediaClass}${item.opened ? " opened" : ""}`;
+
+      const iconWrap = document.createElement("div");
+      iconWrap.className = "snap-icon-wrap";
+      iconWrap.innerHTML = createSnapIconSvg(item.sender, item.opened);
+
+      const body = document.createElement("div");
+      body.className = "snap-card-body";
+
+      const title = document.createElement("div");
+      title.className = "snap-card-title";
+      if (item.opened) {
+        title.textContent = "Opened";
+      } else {
+        title.textContent = item.sender === "me" ? "Delivered" : "New Snap";
+      }
+
+      const sub = document.createElement("div");
+      sub.className = "snap-card-sub";
+      if (item.opened) {
+        sub.textContent = item.timeLabel || "Just now";
+      } else if (item.sender === "me") {
+        sub.textContent = item.timeLabel ? `Tap to view · ${item.timeLabel}` : "Tap to view";
+      } else {
+        sub.textContent = item.timeLabel ? `Tap to view · ${item.timeLabel}` : "Tap to view";
+      }
+
+      body.appendChild(title);
+      body.appendChild(sub);
+      card.appendChild(iconWrap);
+      card.appendChild(body);
+
+      card.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openSnap(item);
+      });
+
+      rail.appendChild(card);
+    }
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "msg-delete-btn";
+    delBtn.textContent = "×";
+    delBtn.title = "Delete item";
+    delBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      removeMessage(item.id);
+    });
+    rail.appendChild(delBtn);
+
+    return rail;
+  }
+
   function renderFeed(scrollToBottom = false) {
     els.chatFeed.innerHTML = "";
     const contactUpper = (state.settings.contactName || "THEM").toUpperCase();
 
+    let currentGroup = null;
+    let currentStack = null;
+    let currentSender = null;
+
+    const flushGroup = () => {
+      if (currentGroup) {
+        els.chatFeed.appendChild(currentGroup);
+        currentGroup = null;
+        currentStack = null;
+        currentSender = null;
+      }
+    };
+
     state.messages.forEach((item) => {
       if (item.type === "divider") {
+        flushGroup();
         const div = document.createElement("div");
         div.className = "date-divider";
         div.textContent = item.text;
@@ -365,6 +495,7 @@
       }
 
       if (item.type === "event") {
+        flushGroup();
         const ev = document.createElement("div");
         ev.className = "sys-event";
         ev.textContent = item.text;
@@ -378,89 +509,27 @@
         return;
       }
 
-      const group = document.createElement("div");
-      group.className = `msg-group ${item.sender}`;
+      // Stack consecutive messages/snaps from the same sender under ONE header & rail
+      if (!currentGroup || currentSender !== item.sender) {
+        flushGroup();
+        currentSender = item.sender;
+        currentGroup = document.createElement("div");
+        currentGroup.className = `msg-group ${item.sender}`;
 
-      const senderEl = document.createElement("div");
-      senderEl.className = "msg-sender";
-      senderEl.textContent = item.sender === "me" ? "ME" : contactUpper;
-      group.appendChild(senderEl);
+        const senderEl = document.createElement("div");
+        senderEl.className = "msg-sender";
+        senderEl.textContent = item.sender === "me" ? "ME" : contactUpper;
+        currentGroup.appendChild(senderEl);
 
-      const rail = document.createElement("div");
-      rail.className = "msg-rail-box" + (item.saved ? " saved" : "");
-
-      if (item.type === "chat") {
-        const txt = document.createElement("div");
-        txt.className = "msg-text";
-        txt.innerHTML = renderAppleEmojiHtml(item.text);
-        rail.appendChild(txt);
-
-        rail.addEventListener("click", () => {
-          if (document.body.classList.contains("record-mode")) return;
-          item.saved = !item.saved;
-          saveState();
-          renderFeed(false);
-        });
-
-        if (item.status) {
-          const st = document.createElement("div");
-          st.className = "msg-status";
-          st.textContent = item.status;
-          rail.appendChild(st);
-        }
-      } else if (item.type === "snap") {
-        const card = document.createElement("div");
-        const mediaClass = item.mediaType === "video" ? "video" : "photo";
-        card.className = `snap-card ${mediaClass}${item.opened ? " opened" : ""}`;
-
-        const sq = document.createElement("div");
-        sq.className = "snap-square";
-
-        const body = document.createElement("div");
-        body.className = "snap-card-body";
-
-        const title = document.createElement("div");
-        title.className = "snap-card-title";
-        if (item.opened) {
-          title.textContent = "Opened";
-        } else {
-          title.textContent = item.sender === "me" ? "Delivered" : "New Snap";
-        }
-
-        const sub = document.createElement("div");
-        sub.className = "snap-card-sub";
-        const timePart = item.timeLabel ? ` · ${item.timeLabel}` : "";
-        sub.textContent = item.opened
-          ? `Viewed${timePart}`
-          : `Tap to view${timePart}`;
-
-        body.appendChild(title);
-        body.appendChild(sub);
-        card.appendChild(sq);
-        card.appendChild(body);
-
-        card.addEventListener("click", (e) => {
-          e.stopPropagation();
-          openSnap(item);
-        });
-
-        rail.appendChild(card);
+        currentStack = document.createElement("div");
+        currentStack.className = "msg-stack";
+        currentGroup.appendChild(currentStack);
       }
 
-      const delBtn = document.createElement("button");
-      delBtn.type = "button";
-      delBtn.className = "msg-delete-btn";
-      delBtn.textContent = "×";
-      delBtn.title = "Delete item";
-      delBtn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        removeMessage(item.id);
-      });
-
-      group.appendChild(rail);
-      group.appendChild(delBtn);
-      els.chatFeed.appendChild(group);
+      currentStack.appendChild(buildRailItemElement(item));
     });
+
+    flushGroup();
 
     if (scrollToBottom) {
       els.chatFeed.scrollTop = els.chatFeed.scrollHeight;
@@ -574,7 +643,6 @@
           viewerRaf = requestAnimationFrame(tickVideo);
         })
         .catch(() => {
-          // Fallback if autoplay with sound is restricted
           els.viewerVideo.muted = true;
           els.viewerVideo.play().catch(() => {});
           viewerRaf = requestAnimationFrame(tickVideo);
