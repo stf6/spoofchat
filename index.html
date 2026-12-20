@@ -48,7 +48,7 @@
           </div>
         </div>
 
-        <!-- Snapchat Chat Header (Flush-left Avatar + Solid Call/Video Pill + Right Chevron) -->
+        <!-- Snapchat Chat Header -->
         <header class="snap-header">
           <div class="snap-header-left">
             <div class="snap-avatar" id="headerAvatar">M</div>
@@ -157,7 +157,6 @@
               <div class="snap-viewer-right">
                 <div class="snap-viewer-timer" id="viewerTimer">5</div>
                 <div class="snap-viewer-close" id="viewerClose" aria-hidden="true">
-                  <!-- Crisp dead-center SVG cross -->
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round">
                     <line x1="6" y1="6" x2="18" y2="18"/>
                     <line x1="18" y1="6" x2="6" y2="18"/>
@@ -201,18 +200,22 @@
       <!-- Recording & Export Actions -->
       <section class="panel-card">
         <div class="panel-section-title">Recording &amp; Export</div>
+        <button type="button" class="btn btn-capture" id="btnCaptureUi">
+          Record UI Frame Only (Works on Android)
+        </button>
         <button type="button" class="btn btn-record" id="btnRecordMode">
           Enter Record Mode (Hide Controls)
         </button>
-        <button type="button" class="btn btn-capture" id="btnCaptureUi">
-          Record UI Frame Only (Auto-Save)
-        </button>
+        <div class="download-bar" id="downloadBar">
+          <span id="downloadLabel">Last recording ready</span>
+          <a id="downloadLink" class="download-link" download="spoofchat.webm" href="#">Save Video</a>
+        </div>
         <div class="check-row">
           <label><input type="checkbox" id="chkSquareRecord" checked /> Square corners (real iOS rec)</label>
           <label><input type="checkbox" id="chkShowIsland" /> Dynamic Island</label>
         </div>
         <div class="panel-hint" id="captureHint">
-          Real iPhone recordings use flat 90° corners with no cutout. Auto-save captures only the phone frame on supported browsers.
+          Renders and records strictly the 393×852 iPhone screen (2x HD + video audio) directly inside Android Chrome—zero cropping needed.
         </div>
       </section>
 
