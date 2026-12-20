@@ -61,14 +61,12 @@
           <div class="snap-header-right">
             <div class="snap-call-pill">
               <button class="snap-call-btn" type="button" aria-label="Voice Call">
-                <!-- Solid rounded iOS phone handset -->
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
                   <path d="M6.42 3.35a2.1 2.1 0 0 1 2.47.62l1.73 2.16a2.1 2.1 0 0 1-.16 2.79l-1.1 1.1a.65.65 0 0 0-.14.74 12.1 12.1 0 0 0 4.02 4.02.65.65 0 0 0 .74-.14l1.1-1.1a2.1 2.1 0 0 1 2.79-.16l2.16 1.73a2.1 2.1 0 0 1 .62 2.47l-.64 1.6a2.4 2.4 0 0 1-2.55 1.48C10.02 19.72 4.28 13.98 3.34 6.54a2.4 2.4 0 0 1 1.48-2.55l1.6-.64Z"/>
                 </svg>
               </button>
               <div class="snap-call-divider"></div>
               <button class="snap-call-btn" type="button" aria-label="Video Call">
-                <!-- Solid rounded iOS video camera silhouette -->
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
                   <rect x="2.2" y="6.2" width="13.2" height="11.6" rx="3.1" />
                   <path d="M16.6 10.22l3.68-2.34a1.05 1.05 0 0 1 1.62.89v6.46a1.05 1.05 0 0 1-1.62.89l-3.68-2.34a1.05 1.05 0 0 1 0-1.76Z"/>
@@ -97,7 +95,6 @@
         <!-- Bottom Snapchat Input Bar (Latest iOS) -->
         <footer class="snap-composer">
           <div class="composer-cam-btn" aria-hidden="true">
-            <!-- Plump filled rounded iOS camera -->
             <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
               <path d="M8.6 4.2a2 2 0 0 1 1.6-.8h3.6a2 2 0 0 1 1.6.8l.95 1.3h2.15A3.5 3.5 0 0 1 22 9v8.5A3.5 3.5 0 0 1 18.5 21h-13A3.5 3.5 0 0 1 2 17.5V9a3.5 3.5 0 0 1 3.5-3.5h2.15l.95-1.3ZM12 17.2a4.2 4.2 0 1 0 0-8.4 4.2 4.2 0 0 0 0 8.4Zm0-2.3a1.9 1.9 0 1 1 0-3.8 1.9 1.9 0 0 1 0 3.8Z"/>
             </svg>
@@ -106,7 +103,6 @@
           <div class="composer-pill">
             <span>Send a chat</span>
             <span class="composer-mic" aria-hidden="true">
-              <!-- Solid filled rounded iOS microphone -->
               <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor">
                 <rect x="8.5" y="2.5" width="7" height="11.5" rx="3.5" />
                 <path d="M5.8 11a1 1 0 1 0-2 0 8.2 8.2 0 0 0 7.2 8.14V21H8.8a1 1 0 1 0 0 2h6.4a1 1 0 1 0 0-2H13v-1.86A8.2 8.2 0 0 0 20.2 11a1 1 0 1 0-2 0 6.2 6.2 0 0 1-12.4 0Z"/>
@@ -115,21 +111,18 @@
           </div>
 
           <div class="composer-actions" aria-hidden="true">
-            <!-- Rounded smiley / sticker -->
             <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="9.5"/>
               <path d="M8.5 14.2a4 4 0 0 0 7 0"/>
               <circle cx="9.2" cy="9.8" r="1.1" fill="currentColor" stroke="none"/>
               <circle cx="14.8" cy="9.8" r="1.1" fill="currentColor" stroke="none"/>
             </svg>
-            <!-- Overlapping double-photo Camera Roll / Memories icon -->
             <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
               <rect x="3" y="4.5" width="13.5" height="13.5" rx="3"/>
               <path d="M16.5 8h1.5a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-7a3 3 0 0 1-3-3v-1.5"/>
               <circle cx="7.4" cy="9" r="1.1" fill="currentColor" stroke="none"/>
               <path d="M4.2 15.8l3.5-3.4a1.2 1.2 0 0 1 1.7 0l2.4 2.4 1.4-1.4a1 1 0 0 1 1.4 0l1.9 1.9"/>
             </svg>
-            <!-- Plus button -->
             <div class="composer-plus-btn">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
                 <line x1="12" y1="5" x2="12" y2="19"/>
@@ -163,7 +156,13 @@
               </div>
               <div class="snap-viewer-right">
                 <div class="snap-viewer-timer" id="viewerTimer">5</div>
-                <div class="snap-viewer-close" id="viewerClose" aria-hidden="true">×</div>
+                <div class="snap-viewer-close" id="viewerClose" aria-hidden="true">
+                  <!-- Crisp dead-center SVG cross -->
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round">
+                    <line x1="6" y1="6" x2="18" y2="18"/>
+                    <line x1="18" y1="6" x2="6" y2="18"/>
+                  </svg>
+                </div>
                 <div class="snap-viewer-more" aria-hidden="true">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
                     <circle cx="12" cy="5.5" r="2"/>
@@ -199,9 +198,23 @@
         <span class="panel-badge">iOS Snap</span>
       </div>
 
-      <button type="button" class="btn btn-record" id="btnRecordMode">
-        Enter Record Mode (Hide Controls)
-      </button>
+      <!-- Recording & Export Actions -->
+      <section class="panel-card">
+        <div class="panel-section-title">Recording &amp; Export</div>
+        <button type="button" class="btn btn-record" id="btnRecordMode">
+          Enter Record Mode (Hide Controls)
+        </button>
+        <button type="button" class="btn btn-capture" id="btnCaptureUi">
+          Record UI Frame Only (Auto-Save)
+        </button>
+        <div class="check-row">
+          <label><input type="checkbox" id="chkSquareRecord" checked /> Square corners (real iOS rec)</label>
+          <label><input type="checkbox" id="chkShowIsland" /> Dynamic Island</label>
+        </div>
+        <div class="panel-hint" id="captureHint">
+          Real iPhone recordings use flat 90° corners with no cutout. Auto-save captures only the phone frame on supported browsers.
+        </div>
+      </section>
 
       <!-- Contact, Theme & Status Bar Settings -->
       <section class="panel-card">
@@ -257,7 +270,13 @@
           <button type="button" class="seg-btn" id="btnSenderMe">ME (Red)</button>
         </div>
 
-        <textarea id="inputMsgText" class="textarea" placeholder="Type message... emojis auto-convert to Apple style"></textarea>
+        <!-- Active Quoted Reply Indicator -->
+        <div class="reply-banner" id="replyBanner">
+          <span class="reply-banner-text" id="replyBannerText">Replying to...</span>
+          <button type="button" class="reply-banner-clear" id="btnClearReply" title="Cancel reply">×</button>
+        </div>
+
+        <textarea id="inputMsgText" class="textarea" placeholder="Type message... tap ↩ on any chat to quote-reply"></textarea>
 
         <div class="emoji-strip" id="emojiStrip">
           <button type="button" class="emoji-chip" data-emoji="😂">😂</button>
@@ -338,6 +357,13 @@
         <button type="button" class="btn btn-danger" id="btnClearChat">Clear Entire Chat</button>
       </section>
     </aside>
+  </div>
+
+  <!-- Floating Stop & Save Controls (Stays outside the recorded phone frame) -->
+  <div class="capture-pill" id="capturePill">
+    <span class="rec-dot"></span>
+    <span id="captureTimer">0:00</span>
+    <button type="button" class="capture-stop-btn" id="btnStopCapture">Stop &amp; Save</button>
   </div>
 
   <div class="record-toast" id="recordToast">Record Mode active — tap top iOS clock bar to exit</div>
