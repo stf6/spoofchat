@@ -18,7 +18,7 @@
     <!-- Left: Locked iPhone 15 Pro Canvas (393x852) -->
     <div class="phone-stage">
       <div class="phone-frame" id="phoneFrame">
-        <!-- Dynamic Island sits above both Chat UI and Edge-to-Edge Snap Viewer -->
+        <!-- Dynamic Island sits above both Chat UI and Edge-to-Edge Viewer -->
         <div class="dynamic-island" aria-hidden="true"></div>
 
         <!-- iOS Status Bar (Tap in Record Mode to exit) -->
@@ -87,8 +87,9 @@
         <!-- Scrollable Chat Feed -->
         <main class="chat-feed" id="chatFeed"></main>
 
-        <!-- Typing Indicator -->
+        <!-- Peeking Avatar Typing Indicator -->
         <div class="typing-bar" id="typingBar">
+          <div class="typing-avatar" id="typingAvatar">M</div>
           <span id="typingLabel">Maya is typing</span>
           <span class="typing-dots"><span></span><span></span><span></span></span>
         </div>
@@ -143,7 +144,7 @@
           <div class="ios-home-pill"></div>
         </div>
 
-        <!-- Edge-to-Edge Full-Screen Tap-to-View Snap Overlay -->
+        <!-- Edge-to-Edge Full-Screen Snap & Chat Media Overlay -->
         <div class="snap-viewer" id="snapViewer">
           <video id="viewerVideo" class="snap-viewer-media" playsinline></video>
           <img id="viewerImage" class="snap-viewer-media" alt="Snap" style="display:none;" />
@@ -162,6 +163,7 @@
               </div>
               <div class="snap-viewer-right">
                 <div class="snap-viewer-timer" id="viewerTimer">5</div>
+                <div class="snap-viewer-close" id="viewerClose" aria-hidden="true">×</div>
                 <div class="snap-viewer-more" aria-hidden="true">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
                     <circle cx="12" cy="5.5" r="2"/>
@@ -201,9 +203,15 @@
         Enter Record Mode (Hide Controls)
       </button>
 
-      <!-- Contact & Status Bar Settings -->
+      <!-- Contact, Theme & Status Bar Settings -->
       <section class="panel-card">
-        <div class="panel-section-title">Contact &amp; iOS Bar</div>
+        <div class="panel-section-title">Contact, Theme &amp; iOS Bar</div>
+
+        <div class="seg-control">
+          <button type="button" class="seg-btn active-neutral" id="btnThemeLight">Light Mode</button>
+          <button type="button" class="seg-btn" id="btnThemeDark">Dark Mode</button>
+        </div>
+
         <div class="field-row">
           <div class="field">
             <label for="inputContactName">Contact Name</label>
@@ -280,23 +288,28 @@
         <button type="button" class="btn btn-primary" id="btnSendMsg">Add Chat Message</button>
       </section>
 
-      <!-- Video / Photo Snap Attachment -->
+      <!-- Video / Photo Snap or Direct Chat Media Attachment -->
       <section class="panel-card">
-        <div class="panel-section-title">Attach Tap-to-View Snap</div>
+        <div class="panel-section-title">Attach Video / Photo</div>
+        <div class="seg-control">
+          <button type="button" class="seg-btn active-purple" id="btnMediaSnap">Tap-to-View Snap</button>
+          <button type="button" class="seg-btn" id="btnMediaDirect">Chat Media (Thumb)</button>
+        </div>
+
         <div class="field">
           <label for="inputSnapFile">Video or Photo from Device</label>
           <input type="file" id="inputSnapFile" class="input" accept="video/*,image/*" />
         </div>
         <div class="field">
-          <label for="inputSnapCaption">Optional Snap Caption Bar</label>
-          <input type="text" id="inputSnapCaption" class="input" placeholder="Text overlay on the snap..." />
+          <label for="inputSnapCaption">Optional Text Overlay Bar</label>
+          <input type="text" id="inputSnapCaption" class="input" placeholder="Black Snapchat caption bar..." />
         </div>
         <div class="field-row">
           <div class="field">
             <label for="inputSnapTime">Time Label</label>
             <input type="text" id="inputSnapTime" class="input" value="2m ago" />
           </div>
-          <div class="field">
+          <div class="field" id="photoSecsField">
             <label for="inputSnapDuration">Photo Secs</label>
             <input type="number" id="inputSnapDuration" class="input" min="1" max="15" value="5" />
           </div>
