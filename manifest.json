@@ -1,0 +1,10 @@
+{
+  "name": "SpoofChat",
+  "short_name": "SpoofChat",
+  "description": "Mobile chat story simulator for screen recordings",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0f1115",
+  "theme_color": "#0f1115",
+  "orientation": "any"
+}
