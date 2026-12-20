@@ -34,8 +34,10 @@
 
     btnRecordMode: $("btnRecordMode"),
     btnCaptureUi: $("btnCaptureUi"),
+    selectRecordQuality: $("selectRecordQuality"),
     chkSquareRecord: $("chkSquareRecord"),
     chkShowIsland: $("chkShowIsland"),
+    chkAutoResetSnaps: $("chkAutoResetSnaps"),
     captureHint: $("captureHint"),
     btnStopCapture: $("btnStopCapture"),
 
@@ -80,20 +82,24 @@
   };
 
   let activeSender = "them";
-  let activeMediaMode = "snap"; // "snap" | "media"
+  let activeMediaMode = "snap";
   let activeReply = null;
   let openReactionPickerId = null;
   let isTypingVisible = false;
   let viewerRaf = null;
   let activeSnapId = null;
   let activeViewerIsDirectMedia = false;
+  let lastViewerVideoSrc = "";
   let toastTimeout = null;
   const mediaUrls = new Map();
+  const posterUrls = new Map();
 
   const defaultSettings = {
     theme: "light",
     squareCorners: true,
     showIsland: false,
+    autoResetSnaps: true,
+    recordQuality: "hd1080",
     contactName: "Maya",
     contactSub: "",
     avatarDataUrl: "",
@@ -154,6 +160,7 @@
   async function clearAllMediaBlobs() {
     mediaUrls.forEach((url) => URL.revokeObjectURL(url));
     mediaUrls.clear();
+    posterUrls.clear();
     try {
       const db = await openMediaDb();
       if (!db) return;
@@ -189,6 +196,101 @@
       });
     } catch (err) {
       console.warn("Media DB load skipped:", err);
+    }
+  }
+
+  // ===== Extract Static JPEG Poster for Inline Video Thumbnails =====
+  // Prevents live <video> elements in the chat feed from stealing Android decoders or turning black
+  function extractVideoPoster(blobUrl) {
+    return new Promise((resolve) => {
+      const tempVid = document.createElement("video");
+      tempVid.muted = true;
+      tempVid.playsInline = true;
+      tempVid.preload = "auto";
+
+      let settled = false;
+      const finish = (poster, durationLabel) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        try {
+          tempVid.pause();
+          tempVid.removeAttribute("src");
+          tempVid.load();
+        } catch (_) {}
+        resolve({ poster, durationLabel });
+      };
+
+      const timeout = setTimeout(() => finish("", ""), 4000);
+
+      const captureFrame = () => {
+        const durLabel =
+          isFinite(tempVid.duration) && tempVid.duration > 0
+            ? formatDuration(tempVid.duration)
+            : "";
+        try {
+          const vw = tempVid.videoWidth || 352;
+          const vh = tempVid.videoHeight || 476;
+          const maxW = 360;
+          const scale = Math.min(1, maxW / vw);
+          const c = document.createElement("canvas");
+          c.width = Math.max(2, Math.round(vw * scale));
+          c.height = Math.max(2, Math.round(vh * scale));
+          const cx = c.getContext("2d");
+          cx.drawImage(tempVid, 0, 0, c.width, c.height);
+          finish(c.toDataURL("image/jpeg", 0.88), durLabel);
+        } catch (_) {
+          finish("", durLabel);
+        }
+      };
+
+      tempVid.onloadeddata = () => {
+        const target =
+          isFinite(tempVid.duration) && tempVid.duration > 0.25 ? 0.15 : 0;
+        if (target > 0) {
+          tempVid.onseeked = captureFrame;
+          try {
+            tempVid.currentTime = target;
+          } catch (_) {
+            captureFrame();
+          }
+        } else {
+          captureFrame();
+        }
+      };
+
+      tempVid.onerror = () => finish("", "");
+      tempVid.src = blobUrl;
+      tempVid.load();
+    });
+  }
+
+  async function warmMissingVideoPosters() {
+    let changed = false;
+    for (const item of state.messages) {
+      if (item.type === "media" && item.mediaType === "video") {
+        if (posterUrls.has(item.id) || item.posterDataUrl) {
+          if (item.posterDataUrl && !posterUrls.has(item.id)) {
+            posterUrls.set(item.id, item.posterDataUrl);
+          }
+          continue;
+        }
+        const src = mediaUrls.get(item.id);
+        if (!src) continue;
+        const { poster, durationLabel } = await extractVideoPoster(src);
+        if (poster) {
+          posterUrls.set(item.id, poster);
+          changed = true;
+        }
+        if (durationLabel && !item.videoDurationLabel) {
+          item.videoDurationLabel = durationLabel;
+          changed = true;
+        }
+      }
+    }
+    if (changed) {
+      saveState();
+      renderFeed(false);
     }
   }
 
@@ -448,6 +550,8 @@
     els.btnThemeDark.classList.toggle("active-neutral", isDark);
     els.chkSquareRecord.checked = Boolean(s.squareCorners);
     els.chkShowIsland.checked = Boolean(s.showIsland);
+    if (els.chkAutoResetSnaps) els.chkAutoResetSnaps.checked = s.autoResetSnaps !== false;
+    if (els.selectRecordQuality) els.selectRecordQuality.value = s.recordQuality || "hd1080";
 
     els.headerContactName.textContent = s.contactName || "Maya";
     els.headerContactSub.innerHTML = renderAppleEmojiHtml(s.contactSub || "");
@@ -562,23 +666,24 @@
 
       if (src) {
         if (item.mediaType === "video") {
-          const vid = document.createElement("video");
-          vid.className = "chat-media-thumb";
-          vid.muted = true;
-          vid.playsInline = true;
-          vid.preload = "metadata";
-          vid.src = `${src}#t=0.1`;
+          const cachedPoster = posterUrls.get(item.id) || item.posterDataUrl;
+          if (cachedPoster) {
+            const img = document.createElement("img");
+            img.className = "chat-media-thumb";
+            img.src = cachedPoster;
+            img.alt = "Video thumbnail";
+            card.appendChild(img);
+          } else {
+            // Brief fallback while poster extracts
+            const placeholder = document.createElement("div");
+            placeholder.className = "chat-media-thumb";
+            placeholder.style.background = "#1a1d24";
+            card.appendChild(placeholder);
+          }
 
           const durBadge = document.createElement("div");
           durBadge.className = "chat-media-duration";
           durBadge.textContent = item.videoDurationLabel || "VIDEO";
-          vid.addEventListener("loadedmetadata", () => {
-            if (isFinite(vid.duration) && vid.duration > 0) {
-              const formatted = formatDuration(vid.duration);
-              durBadge.textContent = formatted;
-              item.videoDurationLabel = formatted;
-            }
-          });
 
           const playBtn = document.createElement("div");
           playBtn.className = "chat-media-play";
@@ -586,7 +691,6 @@
             <path d="M6.5 4.8c0-1.15 1.25-1.85 2.23-1.26l11.2 6.7c.95.57.95 1.95 0 2.52l-11.2 6.7c-.98.59-2.23-.11-2.23-1.26V4.8Z"/>
           </svg>`;
 
-          card.appendChild(vid);
           card.appendChild(playBtn);
           card.appendChild(durBadge);
         } else {
@@ -693,6 +797,7 @@
   }
 
   function renderFeed(scrollToBottom = false) {
+    const prevScrollTop = els.chatFeed.scrollTop;
     els.chatFeed.innerHTML = "";
     const contactUpper = (state.settings.contactName || "THEM").toUpperCase();
 
@@ -763,6 +868,8 @@
 
     if (scrollToBottom) {
       els.chatFeed.scrollTop = els.chatFeed.scrollHeight;
+    } else {
+      els.chatFeed.scrollTop = prevScrollTop;
     }
   }
 
@@ -774,6 +881,7 @@
   function removeMessage(id) {
     if (openReactionPickerId === id) openReactionPickerId = null;
     state.messages = state.messages.filter((m) => m.id !== id);
+    posterUrls.delete(id);
     if (mediaUrls.has(id)) {
       URL.revokeObjectURL(mediaUrls.get(id));
       mediaUrls.delete(id);
@@ -783,18 +891,56 @@
     renderFeed(false);
   }
 
-  // ===== Full-Screen Viewer =====
+  // ===== Full-Screen Viewer (Web-Audio-Safe Video Lifecycle) =====
+  function playViewerVideo(src, shouldLoop, onEndedCallback) {
+    const vid = els.viewerVideo;
+    els.viewerImage.style.display = "none";
+    vid.style.display = "block";
+    vid.loop = shouldLoop;
+    vid.onended = onEndedCallback || null;
+    vid.muted = false;
+
+    if (lastViewerVideoSrc !== src) {
+      lastViewerVideoSrc = src;
+      vid.src = src;
+    } else {
+      try {
+        vid.currentTime = 0;
+      } catch (_) {}
+    }
+
+    const attemptPlay = () => {
+      vid.play().catch(() => {
+        vid.muted = true;
+        vid.play().catch(() => {});
+      });
+    };
+
+    if (vid.readyState >= 2) {
+      try {
+        vid.currentTime = 0;
+      } catch (_) {}
+      attemptPlay();
+    } else {
+      const onCanPlay = () => {
+        vid.removeEventListener("canplay", onCanPlay);
+        attemptPlay();
+      };
+      vid.addEventListener("canplay", onCanPlay);
+      attemptPlay();
+    }
+  }
+
   function stopSnapViewer(markOpened = true) {
     if (viewerRaf) {
       cancelAnimationFrame(viewerRaf);
       viewerRaf = null;
     }
 
+    // Pause cleanly WITHOUT removing src or calling load(), which stalls Web-Audio-bound video on Android Chrome
     els.viewerVideo.pause();
     els.viewerVideo.loop = false;
     els.viewerVideo.onended = null;
-    els.viewerVideo.removeAttribute("src");
-    els.viewerVideo.load();
     els.viewerImage.style.display = "none";
     els.viewerVideo.style.display = "none";
     els.viewerProgress.style.width = "0%";
@@ -853,13 +999,8 @@
     els.snapViewer.classList.add("active");
 
     if (snap.mediaType === "video") {
-      els.viewerImage.style.display = "none";
-      els.viewerVideo.style.display = "block";
-      els.viewerVideo.loop = false;
-      els.viewerVideo.src = src;
-      els.viewerVideo.currentTime = 0;
-      els.viewerVideo.muted = false;
       els.viewerTimer.textContent = "•";
+      playViewerVideo(src, false, () => stopSnapViewer(true));
 
       const tickVideo = () => {
         const vid = els.viewerVideo;
@@ -872,18 +1013,7 @@
         }
         viewerRaf = requestAnimationFrame(tickVideo);
       };
-
-      els.viewerVideo.onended = () => stopSnapViewer(true);
-      els.viewerVideo
-        .play()
-        .then(() => {
-          viewerRaf = requestAnimationFrame(tickVideo);
-        })
-        .catch(() => {
-          els.viewerVideo.muted = true;
-          els.viewerVideo.play().catch(() => {});
-          viewerRaf = requestAnimationFrame(tickVideo);
-        });
+      viewerRaf = requestAnimationFrame(tickVideo);
     } else {
       els.viewerVideo.style.display = "none";
       els.viewerImage.style.display = "block";
@@ -926,13 +1056,7 @@
     els.snapViewer.classList.toggle("media-photo", item.mediaType !== "video");
 
     if (item.mediaType === "video") {
-      els.viewerImage.style.display = "none";
-      els.viewerVideo.style.display = "block";
-      els.viewerVideo.loop = true;
-      els.viewerVideo.onended = null;
-      els.viewerVideo.src = src;
-      els.viewerVideo.currentTime = 0;
-      els.viewerVideo.muted = false;
+      playViewerVideo(src, true, null);
 
       const tickMediaVideo = () => {
         const vid = els.viewerVideo;
@@ -943,17 +1067,7 @@
         }
         viewerRaf = requestAnimationFrame(tickMediaVideo);
       };
-
-      els.viewerVideo
-        .play()
-        .then(() => {
-          viewerRaf = requestAnimationFrame(tickMediaVideo);
-        })
-        .catch(() => {
-          els.viewerVideo.muted = true;
-          els.viewerVideo.play().catch(() => {});
-          viewerRaf = requestAnimationFrame(tickMediaVideo);
-        });
+      viewerRaf = requestAnimationFrame(tickMediaVideo);
     } else {
       els.viewerVideo.style.display = "none";
       els.viewerImage.style.display = "block";
@@ -962,16 +1076,46 @@
   }
 
   // ===== Android-Compatible UI-Only Recorder =====
+  function resetAllSnapsIfNeeded() {
+    let anyReset = false;
+    state.messages.forEach((m) => {
+      if (m.type === "snap" && m.opened) {
+        m.opened = false;
+        anyReset = true;
+      }
+    });
+    if (anyReset) {
+      saveState();
+    }
+    return anyReset;
+  }
+
   function startUiCapture() {
     if (!window.SpoofChatRecorder) {
       showToast("Recorder module failed to load — refresh page.");
       return;
     }
-    toggleRecordMode(true, false);
+    let needsRender = false;
+    if (state.settings.autoResetSnaps !== false) {
+      if (resetAllSnapsIfNeeded()) needsRender = true;
+    }
+    if (openReactionPickerId) {
+      openReactionPickerId = null;
+      needsRender = true;
+    }
+    if (needsRender) {
+      renderFeed(false);
+    }
+
+    document.body.classList.add("record-mode");
     requestAnimationFrame(() => {
-      window.SpoofChatRecorder.start(() => {
-        toggleRecordMode(false, false);
-      }, showToast);
+      window.SpoofChatRecorder.start(
+        { quality: state.settings.recordQuality || "hd1080" },
+        () => {
+          document.body.classList.remove("record-mode");
+        },
+        showToast
+      );
     });
   }
 
@@ -998,8 +1142,17 @@
         : !document.body.classList.contains("record-mode");
 
     if (shouldEnable) {
-      openReactionPickerId = null;
-      renderFeed(false);
+      let needsRender = false;
+      if (state.settings.autoResetSnaps !== false && resetAllSnapsIfNeeded()) {
+        needsRender = true;
+      }
+      if (openReactionPickerId) {
+        openReactionPickerId = null;
+        needsRender = true;
+      }
+      if (needsRender) {
+        renderFeed(false);
+      }
     }
 
     document.body.classList.toggle("record-mode", shouldEnable);
@@ -1034,6 +1187,13 @@
     els.btnCaptureUi.addEventListener("click", startUiCapture);
     els.btnStopCapture.addEventListener("click", stopUiCapture);
 
+    if (els.selectRecordQuality) {
+      els.selectRecordQuality.addEventListener("change", () => {
+        state.settings.recordQuality = els.selectRecordQuality.value;
+        saveState();
+      });
+    }
+
     els.chkSquareRecord.addEventListener("change", () => {
       state.settings.squareCorners = els.chkSquareRecord.checked;
       saveState();
@@ -1045,6 +1205,13 @@
       saveState();
       applySettings();
     });
+
+    if (els.chkAutoResetSnaps) {
+      els.chkAutoResetSnaps.addEventListener("change", () => {
+        state.settings.autoResetSnaps = els.chkAutoResetSnaps.checked;
+        saveState();
+      });
+    }
 
     els.iosStatusBar.addEventListener("click", () => {
       if (document.body.classList.contains("record-mode")) {
@@ -1192,6 +1359,15 @@
       mediaUrls.set(id, blobUrl);
       await saveMediaBlob(id, file);
 
+      let poster = "";
+      let videoDurationLabel = "";
+      if (activeMediaMode === "media" && mediaType === "video") {
+        const extracted = await extractVideoPoster(blobUrl);
+        poster = extracted.poster;
+        videoDurationLabel = extracted.durationLabel;
+        if (poster) posterUrls.set(id, poster);
+      }
+
       const item =
         activeMediaMode === "media"
           ? {
@@ -1201,6 +1377,7 @@
               mediaType,
               caption: els.inputSnapCaption.value.trim(),
               timeLabel: els.inputSnapTime.value.trim() || "Just now",
+              videoDurationLabel,
             }
           : {
               id,
@@ -1281,6 +1458,7 @@
       loadDemoConversation();
     } else {
       renderAll(true);
+      warmMissingVideoPosters();
     }
   }
 
