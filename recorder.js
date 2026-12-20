@@ -4,11 +4,29 @@
   const FONT_STACK =
     '"Avenir Next", "Plus Jakarta Sans", "Nunito Sans", -apple-system, BlinkMacSystemFont, sans-serif';
 
-  // Exact iPhone 9:19.5 presets with even dimensions for sharp H.264 High Profile encoding & modest file sizes
+  // Exact iPhone 9:19.5 presets with smart bitrate scaling for 30 fps vs 60 fps (~33–35% bump, not 2x)
   const QUALITY_PRESETS = {
-    retina3x: { width: 1180, height: 2556, bitrate: 10_000_000, fps: 30 },
-    ultra: { width: 1368, height: 2964, bitrate: 13_500_000, fps: 30 },
-    hd1080: { width: 1080, height: 2340, bitrate: 7_500_000, fps: 30 },
+    retina3x: {
+      width: 1180,
+      height: 2556,
+      label: "3x Retina",
+      bitrate30: 10_000_000,
+      bitrate60: 13_500_000,
+    },
+    ultra: {
+      width: 1368,
+      height: 2964,
+      label: "Ultra Sharp",
+      bitrate30: 13_500_000,
+      bitrate60: 18_000_000,
+    },
+    hd1080: {
+      width: 1080,
+      height: 2340,
+      label: "Full HD",
+      bitrate30: 7_500_000,
+      bitrate60: 10_000_000,
+    },
   };
 
   let recorder = null;
@@ -21,6 +39,8 @@
   let canvasEl = null;
   let ctx = null;
   let activePreset = QUALITY_PRESETS.retina3x;
+  let activeFps = 30;
+  let activeBitrate = QUALITY_PRESETS.retina3x.bitrate30;
   let audioCtx = null;
   let mediaAudioSource = null;
   let audioDest = null;
@@ -28,19 +48,34 @@
   let isRecording = false;
   let lineCache = new WeakMap();
 
-  function pickMimeType() {
+  function pickMimeType(fps) {
     if (!window.MediaRecorder) return "";
-    const list = [
-      "video/mp4;codecs=avc1.640033,mp4a.40.2",
-      "video/mp4;codecs=avc1.64002a,mp4a.40.2",
-      "video/mp4;codecs=avc1.640028,mp4a.40.2",
-      "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
-      "video/mp4",
-      "video/webm;codecs=vp9,opus",
-      "video/webm;codecs=h264,opus",
-      "video/webm;codecs=vp8,opus",
-      "video/webm",
-    ];
+    // Prefer H.264 High Profile Level 5.2 first at 60 fps for headroom on high-res presets
+    const list =
+      fps === 60
+        ? [
+            "video/mp4;codecs=avc1.640034,mp4a.40.2",
+            "video/mp4;codecs=avc1.640033,mp4a.40.2",
+            "video/mp4;codecs=avc1.64002a,mp4a.40.2",
+            "video/mp4;codecs=avc1.640028,mp4a.40.2",
+            "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+            "video/mp4",
+            "video/webm;codecs=vp9,opus",
+            "video/webm;codecs=h264,opus",
+            "video/webm;codecs=vp8,opus",
+            "video/webm",
+          ]
+        : [
+            "video/mp4;codecs=avc1.640033,mp4a.40.2",
+            "video/mp4;codecs=avc1.64002a,mp4a.40.2",
+            "video/mp4;codecs=avc1.640028,mp4a.40.2",
+            "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+            "video/mp4",
+            "video/webm;codecs=vp9,opus",
+            "video/webm;codecs=h264,opus",
+            "video/webm;codecs=vp8,opus",
+            "video/webm",
+          ];
     for (const mime of list) {
       if (MediaRecorder.isTypeSupported(mime)) return mime;
     }
@@ -1586,7 +1621,7 @@
       link.href = url;
       link.download = filename;
       if (label) {
-        label.textContent = `${activePreset.width}×${activePreset.height} · ${fmtTime(durationSec)} ready (.${ext})`;
+        label.textContent = `${activePreset.width}×${activePreset.height} · ${activeFps} fps · ${fmtTime(durationSec)} ready (.${ext})`;
       }
       bar.classList.add("active");
     }
@@ -1644,6 +1679,8 @@
 
     const qualityKey = (options && options.quality) || "retina3x";
     activePreset = QUALITY_PRESETS[qualityKey] || QUALITY_PRESETS.retina3x;
+    activeFps = Number(options && options.fps) === 60 ? 60 : 30;
+    activeBitrate = activeFps === 60 ? activePreset.bitrate60 : activePreset.bitrate30;
     lineCache = new WeakMap();
     stoppedElapsedMs = 0;
 
@@ -1664,7 +1701,7 @@
     renderFrame();
 
     cleanupCanvasStream();
-    canvasStream = canvasEl.captureStream(activePreset.fps);
+    canvasStream = canvasEl.captureStream(activeFps);
     const tracks = [...canvasStream.getVideoTracks()];
     const audioTrack = setupViewerAudioTrack();
     if (audioTrack) {
@@ -1672,17 +1709,17 @@
     }
     const combinedStream = new MediaStream(tracks);
 
-    const mimeType = pickMimeType();
+    const mimeType = pickMimeType(activeFps);
     chunks = [];
 
     try {
       recorder = mimeType
         ? new MediaRecorder(combinedStream, {
             mimeType,
-            videoBitsPerSecond: activePreset.bitrate,
+            videoBitsPerSecond: activeBitrate,
           })
         : new MediaRecorder(combinedStream, {
-            videoBitsPerSecond: activePreset.bitrate,
+            videoBitsPerSecond: activeBitrate,
           });
     } catch (_) {
       recorder = new MediaRecorder(combinedStream);
@@ -1708,7 +1745,7 @@
         if (showToast) {
           const mb = (fixedBlob.size / (1024 * 1024)).toFixed(1);
           showToast(
-            `Saved ${activePreset.width}×${activePreset.height} · ${fmtTime(durationSec)} (${mb} MB .${ext})`
+            `Saved ${activePreset.width}×${activePreset.height} @ ${activeFps} fps · ${fmtTime(durationSec)} (${mb} MB .${ext})`
           );
         }
       } else if (showToast) {
@@ -1742,5 +1779,18 @@
     start,
     stop,
     isActive: () => isRecording,
+    getPresetMeta: (qualityKey, fps) => {
+      const preset = QUALITY_PRESETS[qualityKey] || QUALITY_PRESETS.retina3x;
+      const safeFps = Number(fps) === 60 ? 60 : 30;
+      const bitrate = safeFps === 60 ? preset.bitrate60 : preset.bitrate30;
+      return {
+        width: preset.width,
+        height: preset.height,
+        label: preset.label,
+        fps: safeFps,
+        bitrate,
+        mbps: bitrate / 1_000_000,
+      };
+    },
   };
 })();
