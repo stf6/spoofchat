@@ -201,7 +201,7 @@
       <section class="panel-card">
         <div class="panel-section-title">Recording &amp; Export</div>
         <button type="button" class="btn btn-capture" id="btnCaptureUi">
-          Record UI Frame Only (1080p HD)
+          Record UI Frame Only (3x Retina)
         </button>
         <button type="button" class="btn btn-record" id="btnRecordMode">
           Enter Record Mode (Hide Controls)
@@ -211,8 +211,9 @@
           <div class="field">
             <label for="selectRecordQuality">Export Resolution</label>
             <select id="selectRecordQuality" class="select">
-              <option value="hd1080" selected>1080×2340 Full HD (12 Mbps — Crisp)</option>
-              <option value="hd720">786×1704 HD (6 Mbps — Fast)</option>
+              <option value="retina3x" selected>1180×2556 iPhone 3x Retina (10 Mbps — Sharp &amp; Modest)</option>
+              <option value="ultra">1368×2964 Ultra Sharp (13.5 Mbps)</option>
+              <option value="hd1080">1080×2340 Full HD (7.5 Mbps — Compact)</option>
             </select>
           </div>
         </div>
@@ -225,11 +226,11 @@
         <div class="check-row">
           <label><input type="checkbox" id="chkSquareRecord" checked /> Square corners</label>
           <label><input type="checkbox" id="chkShowIsland" /> Dynamic Island</label>
-          <label><input type="checkbox" id="chkAutoResetSnaps" checked /> Auto-reset snaps</label>
+          <label><input type="checkbox" id="chkAutoResetSnaps" /> Auto-reset snaps</label>
         </div>
 
         <div class="panel-hint" id="captureHint">
-          Exact iPhone 9:19.5 ratio (1080×2340 Full HD + audio). Auto-resets opened snaps before each take.
+          Native iPhone 3x Retina (1180×2556, 9:19.5) with modest file size. Opened snaps stay playable in Record Mode—tap the eye icon on any snap to switch between New and Opened.
         </div>
       </section>
 
@@ -348,6 +349,9 @@
             <label for="inputSnapDuration">Photo Secs</label>
             <input type="number" id="inputSnapDuration" class="input" min="1" max="15" value="5" />
           </div>
+        </div>
+        <div class="check-row" id="snapOpenedRow">
+          <label><input type="checkbox" id="chkSnapStartOpened" /> Start as Opened (still playable / replayable)</label>
         </div>
         <button type="button" class="btn btn-purple" id="btnSendSnap">Add Tap-to-View Snap</button>
       </section>
