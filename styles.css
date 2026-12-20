@@ -22,6 +22,8 @@
   --snap-status-fg: #000000;
   --snap-battery-border: rgba(0, 0, 0, 0.45);
   --snap-call-divider: #dadfe6;
+  --snap-reaction-bg: #f1f3f6;
+  --snap-reaction-border: #e2e6ec;
 
   --phone-scale: 1;
   --font-snap: "Avenir Next", "Plus Jakarta Sans", "Nunito Sans", -apple-system, BlinkMacSystemFont, sans-serif;
@@ -75,7 +77,18 @@ body {
   transform: scale(var(--phone-scale));
   transform-origin: center center;
   user-select: none;
-  transition: background 0.2s ease, color 0.2s ease;
+  transition: background 0.2s ease, color 0.2s ease, border-radius 0.2s ease;
+}
+
+/* Real iPhone screen recordings have sharp 90-degree corners */
+.phone-frame.square-corners {
+  border-radius: 0;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65);
+}
+
+/* Hide hardware Dynamic Island cutout for authentic screen-recording look */
+.phone-frame.hide-island .dynamic-island {
+  display: none;
 }
 
 /* ===== Authentic iOS Snapchat Dark Mode ===== */
@@ -92,6 +105,8 @@ body {
   --snap-status-fg: #ffffff;
   --snap-battery-border: rgba(255, 255, 255, 0.45);
   --snap-call-divider: #353841;
+  --snap-reaction-bg: #25272d;
+  --snap-reaction-border: #343740;
 }
 
 /* Dynamic Island floats above both chat UI and full-screen viewer */
@@ -226,7 +241,6 @@ body {
   padding-right: 6px;
 }
 
-/* Generous line-height + bottom breathing room so descenders (y, g, p, j, q) never crop */
 .snap-contact-name {
   font-size: 17.5px;
   font-weight: 700;
@@ -354,7 +368,7 @@ body {
 
 .msg-rail-item {
   position: relative;
-  padding: 3px 26px 3px 11px;
+  padding: 3px 68px 3px 11px;
   border-radius: 6px;
   transition: background 0.15s ease;
 }
@@ -419,27 +433,162 @@ body {
   gap: 4px;
 }
 
-.msg-delete-btn {
+/* ===== Quoted Reply Nested Block ===== */
+.reply-quote-box {
+  position: relative;
+  padding: 2px 0 3px 9px;
+  margin-bottom: 5px;
+}
+
+.reply-quote-box::before {
+  content: "";
   position: absolute;
-  top: 6px;
+  left: 0;
+  top: 2px;
+  bottom: 2px;
+  width: 2.5px;
+  border-radius: 2px;
+  background: var(--snap-muted);
+}
+
+.reply-quote-box.from-me::before {
+  background: var(--snap-red);
+}
+
+.reply-quote-box.from-them::before {
+  background: var(--snap-blue);
+}
+
+.reply-quote-sender {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  line-height: 1.2;
+}
+
+.reply-quote-box.from-me .reply-quote-sender {
+  color: var(--snap-red);
+}
+
+.reply-quote-box.from-them .reply-quote-sender {
+  color: var(--snap-blue);
+}
+
+.reply-quote-text {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--snap-muted);
+  line-height: 1.28;
+  margin-top: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ===== Apple Emoji Reaction Pills ===== */
+.msg-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 5px;
+}
+
+.reaction-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--snap-reaction-bg);
+  border: 1px solid var(--snap-reaction-border);
+  font-size: 13px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.reaction-pill .apple-emoji {
+  width: 15px;
+  height: 15px;
+  vertical-align: middle;
+  margin: 0;
+}
+
+/* Inline Reaction Picker (Edit Mode Only) */
+.reaction-picker-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 4px 6px;
+  background: var(--snap-card-bg);
+  border: 1px solid var(--snap-card-border);
+  border-radius: 999px;
+  width: fit-content;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.15);
+}
+
+.reaction-pick-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.reaction-pick-btn.active {
+  background: rgba(15, 173, 255, 0.18);
+}
+
+.reaction-pick-btn .apple-emoji {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+}
+
+/* Subtle Edit-Mode Message Actions (Touch-Friendly on Tablet, Hidden in Record Mode) */
+.msg-actions {
+  position: absolute;
+  top: 4px;
   right: 4px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  opacity: 0.45;
+  transition: opacity 0.15s ease;
+  z-index: 6;
+}
+
+.msg-rail-item:hover .msg-actions,
+.msg-rail-item:active .msg-actions {
+  opacity: 1;
+}
+
+.msg-act-btn {
   width: 20px;
   height: 20px;
   border-radius: 50%;
   border: none;
-  background: rgba(128, 128, 128, 0.22);
+  background: rgba(128, 128, 128, 0.2);
   color: var(--snap-text);
-  font-size: 13px;
-  line-height: 1;
   cursor: pointer;
-  display: none;
+  display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 5;
+  padding: 0;
 }
 
-.msg-rail-item:hover .msg-delete-btn {
-  display: flex;
+.msg-act-btn:hover {
+  background: rgba(15, 173, 255, 0.25);
+}
+
+.msg-act-btn.del:hover {
+  background: rgba(242, 60, 87, 0.25);
+  color: var(--snap-red);
 }
 
 /* ===== Tighter Authentic Tap-to-View Snap Tile ===== */
@@ -589,18 +738,7 @@ body {
   -webkit-box-orient: vertical;
 }
 
-.chat-media-badge {
-  position: absolute;
-  bottom: 7px;
-  left: 8px;
-  font-size: 9.5px;
-  font-weight: 700;
-  color: rgba(255, 255, 255, 0.92);
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
-  letter-spacing: 0.03em;
-}
-
-/* ===== Typing Indicator (Peeking Avatar + Pulse) ===== */
+/* ===== Typing Indicator ===== */
 .typing-bar {
   display: none;
   align-items: center;
@@ -658,7 +796,7 @@ body {
   40% { opacity: 1; transform: translateY(-3px); }
 }
 
-/* ===== Bottom Composer (Latest iOS Snapchat) & Home Bar ===== */
+/* ===== Bottom Composer & Home Bar ===== */
 .snap-composer {
   display: flex;
   align-items: center;
@@ -864,17 +1002,19 @@ body {
   display: none;
 }
 
+/* Perfectly centered SVG close button */
 .snap-viewer-close {
   display: none;
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   color: #fff;
   align-items: center;
   justify-content: center;
-  font-size: 18px;
-  font-weight: 700;
+  line-height: 0;
 }
 
 .snap-viewer.media-mode .snap-viewer-close {
@@ -1024,6 +1164,40 @@ body {
   color: var(--panel-muted);
 }
 
+.reply-banner {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(15, 173, 255, 0.12);
+  border-left: 3px solid var(--snap-blue);
+  font-size: 12px;
+  color: var(--panel-text);
+}
+
+.reply-banner.active {
+  display: flex;
+}
+
+.reply-banner-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.reply-banner-clear {
+  border: none;
+  background: transparent;
+  color: var(--panel-muted);
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
 .field-row {
   display: flex;
   gap: 8px;
@@ -1149,6 +1323,13 @@ body {
   font-size: 14.5px;
 }
 
+.btn-capture {
+  background: #f23c57;
+  color: #fff;
+  padding: 11px 13px;
+  font-size: 13.5px;
+}
+
 .btn-danger {
   background: rgba(242, 60, 87, 0.16);
   color: #ff6b81;
@@ -1176,9 +1357,10 @@ body {
 
 .check-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
-  font-size: 13px;
+  gap: 12px;
+  font-size: 12.5px;
   color: var(--panel-muted);
 }
 
@@ -1189,7 +1371,61 @@ body {
   cursor: pointer;
 }
 
-/* ===== Record Mode (Clean Screen for Android Tab Recording) ===== */
+.panel-hint {
+  font-size: 11.5px;
+  color: var(--panel-muted);
+  line-height: 1.4;
+}
+
+/* ===== Floating In-Browser Capture Pill (Outside Phone Frame) ===== */
+.capture-pill {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 250;
+  display: none;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: rgba(20, 24, 32, 0.94);
+  border: 1px solid rgba(242, 60, 87, 0.55);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+
+.capture-pill.active {
+  display: flex;
+}
+
+.rec-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ff3b30;
+  animation: recPulse 1s infinite ease-in-out;
+}
+
+@keyframes recPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+.capture-stop-btn {
+  border: none;
+  background: #ff3b30;
+  color: #fff;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+/* ===== Record Mode (Clean Screen for Recording) ===== */
 body.record-mode {
   background: #000;
 }
@@ -1207,7 +1443,12 @@ body.record-mode .phone-frame {
   box-shadow: none;
 }
 
-body.record-mode .msg-delete-btn {
+body.record-mode .msg-rail-item {
+  padding-right: 10px;
+}
+
+body.record-mode .msg-actions,
+body.record-mode .reaction-picker-bar {
   display: none !important;
 }
 
@@ -1227,6 +1468,8 @@ body.record-mode .msg-delete-btn {
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.25s ease;
+  text-align: center;
+  max-width: 90vw;
 }
 
 .record-toast.show {
