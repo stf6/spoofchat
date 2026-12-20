@@ -4,6 +4,7 @@
   const DB_STORE = "media";
   const APPLE_EMOJI_BASE =
     "https://cdn.jsdelivr.net/npm/emoji-datasource-apple@15.1.2/img/apple/64/";
+  const REACTION_EMOJIS = ["❤️", "😂", "😭", "🔥", "💀", "👀", "👍"];
 
   const $ = (id) => document.getElementById(id);
 
@@ -32,6 +33,14 @@
     viewerCaption: $("viewerCaption"),
 
     btnRecordMode: $("btnRecordMode"),
+    btnCaptureUi: $("btnCaptureUi"),
+    chkSquareRecord: $("chkSquareRecord"),
+    chkShowIsland: $("chkShowIsland"),
+    captureHint: $("captureHint"),
+    capturePill: $("capturePill"),
+    captureTimer: $("captureTimer"),
+    btnStopCapture: $("btnStopCapture"),
+
     btnThemeLight: $("btnThemeLight"),
     btnThemeDark: $("btnThemeDark"),
     inputContactName: $("inputContactName"),
@@ -44,6 +53,9 @@
 
     btnSenderThem: $("btnSenderThem"),
     btnSenderMe: $("btnSenderMe"),
+    replyBanner: $("replyBanner"),
+    replyBannerText: $("replyBannerText"),
+    btnClearReply: $("btnClearReply"),
     inputMsgText: $("inputMsgText"),
     emojiStrip: $("emojiStrip"),
     chkSaved: $("chkSaved"),
@@ -71,6 +83,8 @@
 
   let activeSender = "them";
   let activeMediaMode = "snap"; // "snap" | "media"
+  let activeReply = null; // { sender: "me"|"them", snippet: string }
+  let openReactionPickerId = null;
   let isTypingVisible = false;
   let viewerRaf = null;
   let activeSnapId = null;
@@ -78,8 +92,18 @@
   let toastTimeout = null;
   const mediaUrls = new Map();
 
+  // In-browser capture state
+  let captureRecorder = null;
+  let captureRawStream = null;
+  let captureCanvasRaf = null;
+  let captureChunks = [];
+  let captureStartMs = 0;
+  let captureTimerInterval = null;
+
   const defaultSettings = {
     theme: "light",
+    squareCorners: true,
+    showIsland: false,
     contactName: "Maya",
     contactSub: "",
     avatarDataUrl: "",
@@ -178,7 +202,7 @@
     }
   }
 
-  // ===== Apple Emoji Conversion (Fixes Android Emoji Giveaway) =====
+  // ===== Apple Emoji Conversion =====
   function escapeHtml(str) {
     return String(str)
       .replace(/&/g, "&amp;")
@@ -235,7 +259,7 @@
     return `${mins}:${secs < 10 ? "0" : ""}${secs}`;
   }
 
-  // ===== Authentic iOS Snapchat Snap Icons (Arrow = Sent, Square = Received) =====
+  // ===== Authentic iOS Snapchat Snap Icons =====
   function createSnapIconSvg(sender, opened) {
     if (sender === "me") {
       if (opened) {
@@ -310,6 +334,7 @@
         text: "WAIT did you actually just send that 😭💀",
         saved: true,
         status: "",
+        reactions: ["😂"],
       },
       {
         id: uid(),
@@ -318,6 +343,11 @@
         text: "swear it was an accident 😂😂",
         saved: true,
         status: "",
+        replyTo: {
+          sender: "them",
+          snippet: "WAIT did you actually just send that 😭💀",
+        },
+        reactions: ["💀"],
       },
       {
         id: uid(),
@@ -338,6 +368,7 @@
         inlineSrc: createDemoSvgDataUrl("CHAT MEDIA", "Tap thumbnail to expand", "#12263a", "#e06c9f"),
         caption: "saved straight from camera roll 👀",
         timeLabel: "2m ago",
+        reactions: ["❤️"],
       },
       {
         id: uid(),
@@ -348,12 +379,58 @@
         status: "",
       },
     ];
+    clearActiveReply();
     saveState();
     renderAll(true);
   }
 
   function uid() {
     return "m_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
+  }
+
+  // ===== Quoted Reply Helpers =====
+  function getItemSnippet(item) {
+    if (item.type === "chat") return item.text || "Chat";
+    if (item.type === "snap") {
+      return item.caption ? item.caption : item.mediaType === "video" ? "Video Snap" : "Snap";
+    }
+    if (item.type === "media") {
+      return item.caption ? item.caption : item.mediaType === "video" ? "Video" : "Photo";
+    }
+    return "Message";
+  }
+
+  function setActiveReply(item) {
+    const contactUpper = (state.settings.contactName || "THEM").toUpperCase();
+    activeReply = {
+      sender: item.sender,
+      snippet: getItemSnippet(item),
+    };
+    const who = item.sender === "me" ? "ME" : contactUpper;
+    els.replyBannerText.textContent = `Replying to ${who}: "${activeReply.snippet}"`;
+    els.replyBanner.style.borderLeftColor =
+      item.sender === "me" ? "var(--snap-red)" : "var(--snap-blue)";
+    els.replyBanner.classList.add("active");
+    els.inputMsgText.focus();
+  }
+
+  function clearActiveReply() {
+    activeReply = null;
+    els.replyBanner.classList.remove("active");
+    els.replyBannerText.textContent = "";
+  }
+
+  // ===== Reaction Helpers =====
+  function toggleReaction(item, emoji) {
+    if (!Array.isArray(item.reactions)) item.reactions = [];
+    const idx = item.reactions.indexOf(emoji);
+    if (idx >= 0) {
+      item.reactions.splice(idx, 1);
+    } else {
+      item.reactions.push(emoji);
+    }
+    saveState();
+    renderFeed(false);
   }
 
   // ===== UI Rendering =====
@@ -374,8 +451,13 @@
     const isDark = s.theme === "dark";
 
     els.phoneFrame.classList.toggle("dark-mode", isDark);
+    els.phoneFrame.classList.toggle("square-corners", Boolean(s.squareCorners));
+    els.phoneFrame.classList.toggle("hide-island", !s.showIsland);
+
     els.btnThemeLight.classList.toggle("active-neutral", !isDark);
     els.btnThemeDark.classList.toggle("active-neutral", isDark);
+    els.chkSquareRecord.checked = Boolean(s.squareCorners);
+    els.chkShowIsland.checked = Boolean(s.showIsland);
 
     els.headerContactName.textContent = s.contactName || "Maya";
     els.headerContactSub.innerHTML = renderAppleEmojiHtml(s.contactSub || "");
@@ -404,8 +486,27 @@
   }
 
   function buildRailItemElement(item) {
+    const contactUpper = (state.settings.contactName || "THEM").toUpperCase();
     const rail = document.createElement("div");
     rail.className = "msg-rail-item" + (item.type === "chat" && item.saved ? " saved" : "");
+
+    // Quoted Reply Block (if present)
+    if (item.replyTo && item.replyTo.snippet) {
+      const qBox = document.createElement("div");
+      qBox.className = `reply-quote-box ${item.replyTo.sender === "me" ? "from-me" : "from-them"}`;
+
+      const qSender = document.createElement("div");
+      qSender.className = "reply-quote-sender";
+      qSender.textContent = item.replyTo.sender === "me" ? "ME" : contactUpper;
+
+      const qText = document.createElement("div");
+      qText.className = "reply-quote-text";
+      qText.innerHTML = renderAppleEmojiHtml(item.replyTo.snippet);
+
+      qBox.appendChild(qSender);
+      qBox.appendChild(qText);
+      rail.appendChild(qBox);
+    }
 
     if (item.type === "chat") {
       const txt = document.createElement("div");
@@ -523,16 +624,84 @@
       rail.appendChild(card);
     }
 
+    // Apple-Emoji Reaction Pills
+    if (Array.isArray(item.reactions) && item.reactions.length > 0) {
+      const reactRow = document.createElement("div");
+      reactRow.className = "msg-reactions";
+      item.reactions.forEach((em) => {
+        const pill = document.createElement("span");
+        pill.className = "reaction-pill";
+        pill.innerHTML = renderAppleEmojiHtml(em);
+        pill.title = "Tap to remove reaction in Edit Mode";
+        pill.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (document.body.classList.contains("record-mode")) return;
+          toggleReaction(item, em);
+        });
+        reactRow.appendChild(pill);
+      });
+      rail.appendChild(reactRow);
+    }
+
+    // Inline Reaction Picker (when opened in Edit Mode)
+    if (openReactionPickerId === item.id) {
+      const picker = document.createElement("div");
+      picker.className = "reaction-picker-bar";
+      REACTION_EMOJIS.forEach((em) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className =
+          "reaction-pick-btn" +
+          (Array.isArray(item.reactions) && item.reactions.includes(em) ? " active" : "");
+        btn.innerHTML = renderAppleEmojiHtml(em);
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          toggleReaction(item, em);
+        });
+        picker.appendChild(btn);
+      });
+      rail.appendChild(picker);
+    }
+
+    // Edit-Mode Action Cluster (Reply, React, Delete) — 100% hidden in Record Mode
+    const actions = document.createElement("div");
+    actions.className = "msg-actions";
+
+    const replyBtn = document.createElement("button");
+    replyBtn.type = "button";
+    replyBtn.className = "msg-act-btn";
+    replyBtn.title = "Quote reply";
+    replyBtn.innerHTML = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>`;
+    replyBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setActiveReply(item);
+    });
+
+    const reactBtn = document.createElement("button");
+    reactBtn.type = "button";
+    reactBtn.className = "msg-act-btn";
+    reactBtn.title = "Add emoji reaction";
+    reactBtn.innerHTML = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M8.5 14.5a4 4 0 0 0 7 0"/><circle cx="9.2" cy="9.8" r="1" fill="currentColor" stroke="none"/><circle cx="14.8" cy="9.8" r="1" fill="currentColor" stroke="none"/></svg>`;
+    reactBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openReactionPickerId = openReactionPickerId === item.id ? null : item.id;
+      renderFeed(false);
+    });
+
     const delBtn = document.createElement("button");
     delBtn.type = "button";
-    delBtn.className = "msg-delete-btn";
-    delBtn.textContent = "×";
-    delBtn.title = "Delete item";
+    delBtn.className = "msg-act-btn del";
+    delBtn.title = "Delete";
+    delBtn.innerHTML = `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>`;
     delBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       removeMessage(item.id);
     });
-    rail.appendChild(delBtn);
+
+    actions.appendChild(replyBtn);
+    actions.appendChild(reactBtn);
+    actions.appendChild(delBtn);
+    rail.appendChild(actions);
 
     return rail;
   }
@@ -585,7 +754,6 @@
         return;
       }
 
-      // Stack consecutive items from the same sender under ONE header & rail
       if (!currentGroup || currentSender !== item.sender) {
         flushGroup();
         currentSender = item.sender;
@@ -618,6 +786,7 @@
   }
 
   function removeMessage(id) {
+    if (openReactionPickerId === id) openReactionPickerId = null;
     state.messages = state.messages.filter((m) => m.id !== id);
     if (mediaUrls.has(id)) {
       URL.revokeObjectURL(mediaUrls.get(id));
@@ -628,7 +797,7 @@
     renderFeed(false);
   }
 
-  // ===== Full-Screen Viewer (Handles Both Tap-to-View Snaps & Direct Chat Media) =====
+  // ===== Full-Screen Viewer =====
   function stopSnapViewer(markOpened = true) {
     if (viewerRaf) {
       cancelAnimationFrame(viewerRaf);
@@ -806,6 +975,182 @@
     }
   }
 
+  // ===== In-Browser UI Frame Recorder (Region Capture + Canvas Crop Fallback) =====
+  function pickRecorderMimeType() {
+    const candidates = [
+      "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+      "video/mp4",
+      "video/webm;codecs=vp9,opus",
+      "video/webm;codecs=vp8,opus",
+      "video/webm",
+    ];
+    if (!window.MediaRecorder) return "";
+    for (const mime of candidates) {
+      if (MediaRecorder.isTypeSupported(mime)) return mime;
+    }
+    return "";
+  }
+
+  function cleanupCaptureSession() {
+    if (captureCanvasRaf) {
+      cancelAnimationFrame(captureCanvasRaf);
+      captureCanvasRaf = null;
+    }
+    if (captureTimerInterval) {
+      clearInterval(captureTimerInterval);
+      captureTimerInterval = null;
+    }
+    if (captureRawStream) {
+      captureRawStream.getTracks().forEach((t) => t.stop());
+      captureRawStream = null;
+    }
+    captureRecorder = null;
+    els.capturePill.classList.remove("active");
+  }
+
+  function stopUiCapture() {
+    if (captureRecorder && captureRecorder.state !== "inactive") {
+      captureRecorder.stop();
+    } else {
+      cleanupCaptureSession();
+    }
+  }
+
+  async function startUiCapture() {
+    if (
+      !navigator.mediaDevices ||
+      typeof navigator.mediaDevices.getDisplayMedia !== "function" ||
+      !window.MediaRecorder
+    ) {
+      showToast("Android Chrome blocks direct tab capture — use Record Mode + system Screen Recorder");
+      els.captureHint.textContent =
+        "Your current browser does not support built-in tab capture (common on Android mobile/tablet Chrome). Use Enter Record Mode with your tablet's built-in Screen Recorder, or open this link in Desktop Chrome/Edge for 1-click auto-cropped MP4/WebM recording.";
+      return;
+    }
+
+    openReactionPickerId = null;
+    renderFeed(false);
+    toggleRecordMode(true, false);
+
+    // Wait a frame so layout settles cleanly before capture
+    await new Promise((r) => requestAnimationFrame(r));
+
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({
+        video: {
+          displaySurface: "browser",
+          frameRate: { ideal: 60, max: 60 },
+        },
+        audio: true,
+        preferCurrentTab: true,
+        selfBrowserSurface: "include",
+      });
+
+      captureRawStream = stream;
+      const videoTrack = stream.getVideoTracks()[0];
+      let recordStream = stream;
+
+      // Best path: Native Browser Region Capture (crops directly to #phoneFrame)
+      let usedRegionCrop = false;
+      if (window.CropTarget && typeof videoTrack.cropTo === "function") {
+        try {
+          const target = await CropTarget.fromElement(els.phoneFrame);
+          await videoTrack.cropTo(target);
+          usedRegionCrop = true;
+        } catch (err) {
+          console.warn("Region Capture unavailable, using canvas crop fallback:", err);
+        }
+      }
+
+      // Fallback path: Offscreen canvas crops exactly to #phoneFrame bounds
+      if (!usedRegionCrop) {
+        const tempVideo = document.createElement("video");
+        tempVideo.srcObject = new MediaStream([videoTrack]);
+        tempVideo.muted = true;
+        tempVideo.playsInline = true;
+        await tempVideo.play();
+
+        const rect = els.phoneFrame.getBoundingClientRect();
+        const outW = Math.round(rect.width * (window.devicePixelRatio || 1));
+        const outH = Math.round(rect.height * (window.devicePixelRatio || 1));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(393, outW);
+        canvas.height = Math.max(852, outH);
+        const ctx = canvas.getContext("2d");
+
+        const drawFrame = () => {
+          if (!captureRawStream) return;
+          const r = els.phoneFrame.getBoundingClientRect();
+          const scaleX = (tempVideo.videoWidth || window.innerWidth) / window.innerWidth;
+          const scaleY = (tempVideo.videoHeight || window.innerHeight) / window.innerHeight;
+          ctx.drawImage(
+            tempVideo,
+            r.left * scaleX,
+            r.top * scaleY,
+            r.width * scaleX,
+            r.height * scaleY,
+            0,
+            0,
+            canvas.width,
+            canvas.height
+          );
+          captureCanvasRaf = requestAnimationFrame(drawFrame);
+        };
+        captureCanvasRaf = requestAnimationFrame(drawFrame);
+
+        const canvasStream = canvas.captureStream(60);
+        stream.getAudioTracks().forEach((at) => canvasStream.addTrack(at));
+        recordStream = canvasStream;
+      }
+
+      const mimeType = pickRecorderMimeType();
+      captureChunks = [];
+      captureRecorder = mimeType
+        ? new MediaRecorder(recordStream, { mimeType, videoBitsPerSecond: 6_000_000 })
+        : new MediaRecorder(recordStream);
+
+      captureRecorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) captureChunks.push(e.data);
+      };
+
+      captureRecorder.onstop = () => {
+        const finalType = captureRecorder.mimeType || mimeType || "video/webm";
+        const ext = finalType.includes("mp4") ? "mp4" : "webm";
+        const blob = new Blob(captureChunks, { type: finalType });
+        if (blob.size > 0) {
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `spoofchat-${Date.now()}.${ext}`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 5000);
+          showToast(`Saved UI-only video (.${ext})`);
+        }
+        cleanupCaptureSession();
+        toggleRecordMode(false, false);
+      };
+
+      videoTrack.onended = () => stopUiCapture();
+
+      captureRecorder.start(250);
+      captureStartMs = Date.now();
+      els.captureTimer.textContent = "0:00";
+      els.capturePill.classList.add("active");
+      captureTimerInterval = setInterval(() => {
+        const secs = Math.floor((Date.now() - captureStartMs) / 1000);
+        els.captureTimer.textContent = formatDuration(secs);
+      }, 500);
+    } catch (err) {
+      cleanupCaptureSession();
+      toggleRecordMode(false, false);
+      if (err && err.name !== "NotAllowedError") {
+        showToast("Capture canceled or not supported on this browser");
+      }
+    }
+  }
+
   // ===== Record Mode =====
   function showToast(msg) {
     els.recordToast.textContent = msg;
@@ -813,17 +1158,22 @@
     clearTimeout(toastTimeout);
     toastTimeout = setTimeout(() => {
       els.recordToast.classList.remove("show");
-    }, 2600);
+    }, 3000);
   }
 
-  function toggleRecordMode(enable) {
+  function toggleRecordMode(enable, announce = true) {
     const shouldEnable =
       typeof enable === "boolean"
         ? enable
         : !document.body.classList.contains("record-mode");
 
-    document.body.classList.toggle("record-mode", shouldEnable);
     if (shouldEnable) {
+      openReactionPickerId = null;
+      renderFeed(false);
+    }
+
+    document.body.classList.toggle("record-mode", shouldEnable);
+    if (shouldEnable && announce) {
       showToast("Record Mode active — tap top iOS clock bar to exit");
     }
   }
@@ -851,10 +1201,28 @@
   // ===== Event Listeners =====
   function bindEvents() {
     els.btnRecordMode.addEventListener("click", () => toggleRecordMode(true));
+    els.btnCaptureUi.addEventListener("click", startUiCapture);
+    els.btnStopCapture.addEventListener("click", stopUiCapture);
+
+    els.chkSquareRecord.addEventListener("change", () => {
+      state.settings.squareCorners = els.chkSquareRecord.checked;
+      saveState();
+      applySettings();
+    });
+
+    els.chkShowIsland.addEventListener("change", () => {
+      state.settings.showIsland = els.chkShowIsland.checked;
+      saveState();
+      applySettings();
+    });
 
     els.iosStatusBar.addEventListener("click", () => {
       if (document.body.classList.contains("record-mode")) {
-        toggleRecordMode(false);
+        if (captureRecorder && captureRecorder.state !== "inactive") {
+          stopUiCapture();
+        } else {
+          toggleRecordMode(false);
+        }
       }
     });
 
@@ -862,6 +1230,8 @@
       if (e.key === "Escape") {
         if (els.snapViewer.classList.contains("active")) {
           stopSnapViewer(true);
+        } else if (captureRecorder && captureRecorder.state !== "inactive") {
+          stopUiCapture();
         } else if (document.body.classList.contains("record-mode")) {
           toggleRecordMode(false);
         }
@@ -869,6 +1239,7 @@
     });
 
     els.snapViewer.addEventListener("click", () => stopSnapViewer(true));
+    els.btnClearReply.addEventListener("click", clearActiveReply);
 
     // Theme Light / Dark
     els.btnThemeLight.addEventListener("click", () => {
@@ -953,19 +1324,24 @@
       });
     });
 
-    // Send chat message
+    // Send chat message (with optional quoted reply)
     const handleSendChat = () => {
       const text = els.inputMsgText.value.trim();
       if (!text) return;
-      state.messages.push({
+      const msg = {
         id: uid(),
         type: "chat",
         sender: activeSender,
         text,
         saved: els.chkSaved.checked,
         status: els.selectMsgStatus.value,
-      });
+      };
+      if (activeReply) {
+        msg.replyTo = { ...activeReply };
+      }
+      state.messages.push(msg);
       els.inputMsgText.value = "";
+      clearActiveReply();
       saveState();
       renderFeed(true);
     };
@@ -992,30 +1368,35 @@
       mediaUrls.set(id, blobUrl);
       await saveMediaBlob(id, file);
 
-      if (activeMediaMode === "media") {
-        state.messages.push({
-          id,
-          type: "media",
-          sender: activeSender,
-          mediaType,
-          caption: els.inputSnapCaption.value.trim(),
-          timeLabel: els.inputSnapTime.value.trim() || "Just now",
-        });
-      } else {
-        state.messages.push({
-          id,
-          type: "snap",
-          sender: activeSender,
-          mediaType,
-          caption: els.inputSnapCaption.value.trim(),
-          timeLabel: els.inputSnapTime.value.trim() || "Just now",
-          duration: Math.max(1, Number(els.inputSnapDuration.value) || 5),
-          opened: false,
-        });
+      const item =
+        activeMediaMode === "media"
+          ? {
+              id,
+              type: "media",
+              sender: activeSender,
+              mediaType,
+              caption: els.inputSnapCaption.value.trim(),
+              timeLabel: els.inputSnapTime.value.trim() || "Just now",
+            }
+          : {
+              id,
+              type: "snap",
+              sender: activeSender,
+              mediaType,
+              caption: els.inputSnapCaption.value.trim(),
+              timeLabel: els.inputSnapTime.value.trim() || "Just now",
+              duration: Math.max(1, Number(els.inputSnapDuration.value) || 5),
+              opened: false,
+            };
+
+      if (activeReply) {
+        item.replyTo = { ...activeReply };
       }
 
+      state.messages.push(item);
       els.inputSnapFile.value = "";
       els.inputSnapCaption.value = "";
+      clearActiveReply();
       saveState();
       renderFeed(true);
     });
@@ -1058,6 +1439,8 @@
 
     els.btnClearChat.addEventListener("click", async () => {
       state.messages = [];
+      openReactionPickerId = null;
+      clearActiveReply();
       await clearAllMediaBlobs();
       saveState();
       renderFeed(false);
@@ -1070,6 +1453,15 @@
     await loadAllMediaBlobs();
     bindEvents();
     setMediaMode("snap");
+
+    if (
+      !navigator.mediaDevices ||
+      typeof navigator.mediaDevices.getDisplayMedia !== "function"
+    ) {
+      els.captureHint.textContent =
+        "Note: Mobile/tablet Android Chrome blocks direct tab capture. Use Square Corners + Enter Record Mode with your tablet's built-in Screen Recorder, or open this page in Desktop Chrome/Edge for 1-click UI-only video export.";
+    }
+
     if (!hasSaved || state.messages.length === 0) {
       loadDemoConversation();
     } else {
