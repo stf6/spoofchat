@@ -29,7 +29,6 @@
 
   function pickMimeType() {
     if (!window.MediaRecorder) return "";
-    // Prioritize H.264 High Profile Level 5.1 / 4.2 for razor-sharp 3x Retina text at modest bitrates
     const list = [
       "video/mp4;codecs=avc1.640033,mp4a.40.2",
       "video/mp4;codecs=avc1.64002a,mp4a.40.2",
@@ -61,6 +60,17 @@
     c.arcTo(x + w, y + h, x, y + h, rad);
     c.arcTo(x, y + h, x, y, rad);
     c.arcTo(x, y, x + w, y, rad);
+    c.closePath();
+  }
+
+  function roundRightRect(c, x, y, w, h, r) {
+    const rad = Math.min(r, w / 2, h / 2);
+    c.beginPath();
+    c.moveTo(x, y);
+    c.lineTo(x + w - rad, y);
+    c.arcTo(x + w, y, x + w, y + h, rad);
+    c.arcTo(x + w, y + h, x, y + h, rad);
+    c.lineTo(x, y + h);
     c.closePath();
   }
 
@@ -230,7 +240,9 @@
         icon: "#f1f3f5",
         iconSoft: "#9aa1aa",
         statusFg: "#ffffff",
-        batteryBorder: "rgba(255,255,255,0.45)",
+        batteryTrack: "rgba(255,255,255,0.34)",
+        batteryCap: "rgba(255,255,255,0.45)",
+        batteryText: "#000000",
         callDivider: "#353841",
         reactionBg: "#25272d",
         reactionBorder: "#343740",
@@ -250,7 +262,9 @@
       icon: "#1c1f24",
       iconSoft: "#656d78",
       statusFg: "#000000",
-      batteryBorder: "rgba(0,0,0,0.45)",
+      batteryTrack: "rgba(0,0,0,0.32)",
+      batteryCap: "rgba(0,0,0,0.42)",
+      batteryText: "#ffffff",
       callDivider: "#dadfe6",
       reactionBg: "#f1f3f6",
       reactionBorder: "#e2e6ec",
@@ -294,17 +308,20 @@
   function drawStatusBar(c, p) {
     const timeEl = document.getElementById("statusTime");
     const battEl = document.getElementById("batteryFill");
+    const pctEl = document.getElementById("batteryPct");
 
     c.fillStyle = p.surface;
     c.fillRect(0, 0, FRAME_W, 54);
 
+    // Modern iOS bold 16.5px status clock
     c.fillStyle = p.statusFg;
-    c.font = `600 15.5px -apple-system, "Plus Jakarta Sans", sans-serif`;
+    c.font = `700 16.5px -apple-system, "Plus Jakarta Sans", sans-serif`;
     c.textAlign = "center";
     c.textBaseline = "middle";
-    c.fillText((timeEl ? timeEl.textContent : "9:41").trim(), 55, 34);
+    c.fillText((timeEl ? timeEl.textContent : "9:41").trim(), 54, 34);
 
-    const sigX = 301;
+    // Cellular Signal Bars
+    const sigX = 299;
     const sigY = 28;
     const heights = [4.5, 6.5, 9, 11.5];
     c.fillStyle = p.statusFg;
@@ -313,7 +330,8 @@
       c.fill();
     });
 
-    const wx = 331;
+    // Wi-Fi
+    const wx = 329;
     const wy = 38.5;
     c.fillStyle = p.statusFg;
     c.beginPath();
@@ -329,21 +347,34 @@
     c.arc(wx, wy, 7.8, -Math.PI * 0.78, -Math.PI * 0.22);
     c.stroke();
 
-    const bx = 345;
-    const by = 28;
-    roundRect(c, bx, by, 24, 12, 3.5);
-    c.strokeStyle = p.batteryBorder;
-    c.lineWidth = 1.3;
-    c.stroke();
-
+    // iOS 16+ Battery Pill with Percentage Inside
+    const bx = 343;
+    const by = 27.5;
+    const bw = 26;
+    const bh = 13;
     const pct = Math.max(5, Math.min(100, parseFloat(battEl && battEl.style.width) || 82));
     const fillColor = (battEl && battEl.style.background) || p.statusFg;
-    roundRect(c, bx + 2, by + 2, (20 * pct) / 100, 8, 1.5);
-    c.fillStyle = fillColor;
-    c.fill();
+    const pctText = (pctEl && pctEl.textContent) ? pctEl.textContent.trim() : String(Math.round(pct));
+    const pctColor = (pctEl && pctEl.style.color) || p.batteryText;
 
-    roundRect(c, bx + 25.5, by + 3.7, 1.8, 4.5, 0.8);
-    c.fillStyle = p.batteryBorder;
+    c.save();
+    roundRect(c, bx, by, bw, bh, 4);
+    c.fillStyle = p.batteryTrack;
+    c.fill();
+    c.clip();
+
+    c.fillStyle = fillColor;
+    c.fillRect(bx, by, (bw * pct) / 100, bh);
+
+    c.fillStyle = pctColor;
+    c.font = `800 9.5px -apple-system, "Plus Jakarta Sans", sans-serif`;
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillText(pctText, bx + bw / 2, by + bh / 2 + 0.5);
+    c.restore();
+
+    roundRect(c, bx + bw + 1.5, by + 4.2, 1.8, 4.5, 0.8);
+    c.fillStyle = p.batteryCap;
     c.fill();
   }
 
@@ -559,15 +590,17 @@
 
         const isSaved = itemEl.classList.contains("saved");
         if (isSaved) {
-          roundRect(c, ir.x, ir.y, ir.w, ir.h, 6);
+          // Flush-left grey saved box against vertical rail
+          roundRightRect(c, ir.x, ir.y, ir.w, ir.h, 6);
           c.fillStyle = p.tint;
           c.fill();
+          c.fillStyle = accent;
+          c.fillRect(ir.x, ir.y, 3.5, ir.h);
+        } else {
+          roundRect(c, ir.x, ir.y + 1, 2.5, Math.max(4, ir.h - 2), 1);
+          c.fillStyle = accent;
+          c.fill();
         }
-
-        const railW = isSaved ? 3.5 : 2.5;
-        roundRect(c, ir.x, ir.y + (isSaved ? 0 : 1), railW, ir.h - (isSaved ? 0 : 2), 1.5);
-        c.fillStyle = accent;
-        c.fill();
 
         const qBox = itemEl.querySelector(".reply-quote-box");
         if (qBox) {
@@ -774,6 +807,8 @@
     const img = document.getElementById("viewerImage");
     const isMediaMode = viewer.classList.contains("media-mode");
     const isMediaPhoto = viewer.classList.contains("media-photo");
+    const isOwnSnap = viewer.classList.contains("own-snap");
+    const hideTimer = viewer.classList.contains("hide-timer") || isMediaMode;
     const fit = isMediaMode ? "contain" : "cover";
 
     c.fillStyle = "#000000";
@@ -823,21 +858,8 @@
     c.font = `500 12px ${FONT_STACK}`;
     c.fillText((timeEl ? timeEl.textContent : "").trim(), 57 + nw + 8, 84.5);
 
-    if (isMediaMode) {
-      c.fillStyle = "rgba(255,255,255,0.22)";
-      c.beginPath();
-      c.arc(330, 84, 15, 0, Math.PI * 2);
-      c.fill();
-      c.strokeStyle = "#ffffff";
-      c.lineWidth = 2.2;
-      c.lineCap = "round";
-      c.beginPath();
-      c.moveTo(325.5, 79.5);
-      c.lineTo(334.5, 88.5);
-      c.moveTo(334.5, 79.5);
-      c.lineTo(325.5, 88.5);
-      c.stroke();
-    } else {
+    // Circular countdown ring ONLY on timed photo snaps (no extra X in Direct Media)
+    if (!hideTimer) {
       const timerEl = document.getElementById("viewerTimer");
       c.fillStyle = "rgba(0,0,0,0.25)";
       c.beginPath();
@@ -854,6 +876,7 @@
       c.fillText((timerEl ? timerEl.textContent : "5").trim(), 330, 84.5);
     }
 
+    // 3 vertical dots menu
     c.fillStyle = "rgba(255,255,255,0.95)";
     [77.5, 84, 90.5].forEach((dy) => {
       c.beginPath();
@@ -861,6 +884,7 @@
       c.fill();
     });
 
+    // Caption bar (respects custom Y% position & slim padding via DOM rect)
     const capEl = document.getElementById("viewerCaption");
     if (capEl && capEl.classList.contains("has-text")) {
       const cr = capEl.getBoundingClientRect();
@@ -871,41 +895,69 @@
       drawRichText(c, capEl, fRect, sX, sY, "#ffffff");
     }
 
+    // Bottom overlay (hide Send a chat row on own sent snaps)
     const botGrad = c.createLinearGradient(0, FRAME_H - 110, 0, FRAME_H);
     botGrad.addColorStop(0, "rgba(0,0,0,0)");
     botGrad.addColorStop(1, "rgba(0,0,0,0.55)");
     c.fillStyle = botGrad;
     c.fillRect(0, FRAME_H - 110, FRAME_W, 110);
 
-    roundRect(c, 14, FRAME_H - 69, 315, 40, 20);
-    c.fillStyle = "rgba(255,255,255,0.22)";
-    c.fill();
-    c.strokeStyle = "rgba(255,255,255,0.2)";
-    c.lineWidth = 1;
-    c.stroke();
+    if (!isOwnSnap) {
+      const pillW = isMediaMode ? 269 : 317;
+      roundRect(c, 14, FRAME_H - 69, pillW, 40, 20);
+      c.fillStyle = "rgba(255,255,255,0.22)";
+      c.fill();
+      c.strokeStyle = "rgba(255,255,255,0.2)";
+      c.lineWidth = 1;
+      c.stroke();
 
-    c.fillStyle = "rgba(255,255,255,0.92)";
-    c.font = `600 14.5px ${FONT_STACK}`;
-    c.textAlign = "left";
-    c.textBaseline = "middle";
-    c.fillText("Send a chat", 30, FRAME_H - 49);
+      c.fillStyle = "rgba(255,255,255,0.92)";
+      c.font = `600 14.5px ${FONT_STACK}`;
+      c.textAlign = "left";
+      c.textBaseline = "middle";
+      c.fillText("Send a chat", 30, FRAME_H - 49);
 
-    c.fillStyle = "rgba(255,255,255,0.22)";
-    c.beginPath();
-    c.arc(359, FRAME_H - 49, 20, 0, Math.PI * 2);
-    c.fill();
-    c.strokeStyle = "rgba(255,255,255,0.2)";
-    c.stroke();
+      // Bookmark / Save icon in Direct Chat Media mode
+      if (isMediaMode) {
+        c.fillStyle = "rgba(255,255,255,0.22)";
+        c.beginPath();
+        c.arc(311, FRAME_H - 49, 20, 0, Math.PI * 2);
+        c.fill();
+        c.strokeStyle = "rgba(255,255,255,0.2)";
+        c.lineWidth = 1;
+        c.stroke();
 
-    c.save();
-    c.translate(350, FRAME_H - 58);
-    c.scale(0.75, 0.75);
-    c.fillStyle = "#ffffff";
-    const sendPath = new Path2D(
-      "M21.4 3.6a1.1 1.1 0 0 0-1.15-.24L3.3 9.9a1.1 1.1 0 0 0 .06 2.07l6.45 2.15 2.15 6.45a1.1 1.1 0 0 0 2.07.06l6.54-16.95a1.1 1.1 0 0 0-.17-1.08Z"
-    );
-    c.fill(sendPath);
-    c.restore();
+        c.save();
+        c.translate(302.5, FRAME_H - 57.5);
+        c.scale(0.71, 0.71);
+        c.strokeStyle = "#ffffff";
+        c.lineWidth = 2.4;
+        c.lineJoin = "round";
+        c.lineCap = "round";
+        const bmPath = new Path2D("M6 4.5A2.5 2.5 0 0 1 8.5 2h7A2.5 2.5 0 0 1 18 4.5V21l-6-3.8L6 21V4.5Z");
+        c.stroke(bmPath);
+        c.restore();
+      }
+
+      // Forward / Send circle
+      c.fillStyle = "rgba(255,255,255,0.22)";
+      c.beginPath();
+      c.arc(359, FRAME_H - 49, 20, 0, Math.PI * 2);
+      c.fill();
+      c.strokeStyle = "rgba(255,255,255,0.2)";
+      c.lineWidth = 1;
+      c.stroke();
+
+      c.save();
+      c.translate(350, FRAME_H - 58);
+      c.scale(0.75, 0.75);
+      c.fillStyle = "#ffffff";
+      const sendPath = new Path2D(
+        "M21.4 3.6a1.1 1.1 0 0 0-1.15-.24L3.3 9.9a1.1 1.1 0 0 0 .06 2.07l6.45 2.15 2.15 6.45a1.1 1.1 0 0 0 2.07.06l6.54-16.95a1.1 1.1 0 0 0-.17-1.08Z"
+      );
+      c.fill(sendPath);
+      c.restore();
+    }
 
     roundRect(c, (FRAME_W - 134) / 2, FRAME_H - 17, 134, 5, 2.5);
     c.fillStyle = "rgba(255,255,255,0.9)";
