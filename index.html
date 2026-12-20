@@ -139,7 +139,7 @@
 
         <!-- Edge-to-Edge Full-Screen Snap & Chat Media Overlay -->
         <div class="snap-viewer" id="snapViewer">
-          <video id="viewerVideo" class="snap-viewer-media" playsinline></video>
+          <video id="viewerVideo" class="snap-viewer-media" playsinline preload="auto"></video>
           <img id="viewerImage" class="snap-viewer-media" alt="Snap" style="display:none;" />
 
           <div class="snap-viewer-top">
@@ -201,21 +201,35 @@
       <section class="panel-card">
         <div class="panel-section-title">Recording &amp; Export</div>
         <button type="button" class="btn btn-capture" id="btnCaptureUi">
-          Record UI Frame Only (Works on Android)
+          Record UI Frame Only (1080p HD)
         </button>
         <button type="button" class="btn btn-record" id="btnRecordMode">
           Enter Record Mode (Hide Controls)
         </button>
+
+        <div class="field-row">
+          <div class="field">
+            <label for="selectRecordQuality">Export Resolution</label>
+            <select id="selectRecordQuality" class="select">
+              <option value="hd1080" selected>1080×2340 Full HD (12 Mbps — Crisp)</option>
+              <option value="hd720">786×1704 HD (6 Mbps — Fast)</option>
+            </select>
+          </div>
+        </div>
+
         <div class="download-bar" id="downloadBar">
           <span id="downloadLabel">Last recording ready</span>
           <a id="downloadLink" class="download-link" download="spoofchat.webm" href="#">Save Video</a>
         </div>
+
         <div class="check-row">
-          <label><input type="checkbox" id="chkSquareRecord" checked /> Square corners (real iOS rec)</label>
+          <label><input type="checkbox" id="chkSquareRecord" checked /> Square corners</label>
           <label><input type="checkbox" id="chkShowIsland" /> Dynamic Island</label>
+          <label><input type="checkbox" id="chkAutoResetSnaps" checked /> Auto-reset snaps</label>
         </div>
+
         <div class="panel-hint" id="captureHint">
-          Renders and records strictly the 393×852 iPhone screen (2x HD + video audio) directly inside Android Chrome—zero cropping needed.
+          Exact iPhone 9:19.5 ratio (1080×2340 Full HD + audio). Auto-resets opened snaps before each take.
         </div>
       </section>
 
@@ -273,7 +287,6 @@
           <button type="button" class="seg-btn" id="btnSenderMe">ME (Red)</button>
         </div>
 
-        <!-- Active Quoted Reply Indicator -->
         <div class="reply-banner" id="replyBanner">
           <span class="reply-banner-text" id="replyBannerText">Replying to...</span>
           <button type="button" class="reply-banner-clear" id="btnClearReply" title="Cancel reply">×</button>
