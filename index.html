@@ -202,19 +202,26 @@
       <section class="panel-card">
         <div class="panel-section-title">Recording &amp; Export</div>
         <button type="button" class="btn btn-capture" id="btnCaptureUi">
-          Record UI Frame Only (3x Retina)
+          Record UI Frame Only (3x Retina · 30 fps)
         </button>
         <button type="button" class="btn btn-record" id="btnRecordMode">
           Enter Record Mode (Hide Controls)
         </button>
 
         <div class="field-row">
-          <div class="field">
+          <div class="field" style="flex: 1.65;">
             <label for="selectRecordQuality">Export Resolution</label>
             <select id="selectRecordQuality" class="select">
-              <option value="retina3x" selected>1180×2556 iPhone 3x Retina (10 Mbps — Sharp &amp; Modest)</option>
-              <option value="ultra">1368×2964 Ultra Sharp (13.5 Mbps)</option>
-              <option value="hd1080">1080×2340 Full HD (7.5 Mbps — Compact)</option>
+              <option value="retina3x" selected>1180×2556 (10 Mbps)</option>
+              <option value="ultra">1368×2964 (13.5 Mbps)</option>
+              <option value="hd1080">1080×2340 (7.5 Mbps)</option>
+            </select>
+          </div>
+          <div class="field" style="flex: 0.85;">
+            <label for="selectRecordFps">Frame Rate</label>
+            <select id="selectRecordFps" class="select">
+              <option value="30" selected>30 fps</option>
+              <option value="60">60 fps</option>
             </select>
           </div>
         </div>
@@ -231,7 +238,7 @@
         </div>
 
         <div class="panel-hint" id="captureHint">
-          Native iPhone 3x Retina (1180×2556, 9:19.5) with modest file size. Tap anywhere on an open snap/media to close it cleanly.
+          iPhone 3x Retina · 1180×2556 @ 30 fps · 10 Mbps (~19 MB per 15s).
         </div>
       </section>
 
