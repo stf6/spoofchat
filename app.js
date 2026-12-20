@@ -17,6 +17,7 @@
     headerContactSub: $("headerContactSub"),
     chatFeed: $("chatFeed"),
     typingBar: $("typingBar"),
+    typingAvatar: $("typingAvatar"),
     typingLabel: $("typingLabel"),
 
     snapViewer: $("snapViewer"),
@@ -27,9 +28,12 @@
     viewerName: $("viewerName"),
     viewerTime: $("viewerTime"),
     viewerTimer: $("viewerTimer"),
+    viewerClose: $("viewerClose"),
     viewerCaption: $("viewerCaption"),
 
     btnRecordMode: $("btnRecordMode"),
+    btnThemeLight: $("btnThemeLight"),
+    btnThemeDark: $("btnThemeDark"),
     inputContactName: $("inputContactName"),
     inputContactSub: $("inputContactSub"),
     inputAvatarFile: $("inputAvatarFile"),
@@ -46,10 +50,13 @@
     selectMsgStatus: $("selectMsgStatus"),
     btnSendMsg: $("btnSendMsg"),
 
+    btnMediaSnap: $("btnMediaSnap"),
+    btnMediaDirect: $("btnMediaDirect"),
     inputSnapFile: $("inputSnapFile"),
     inputSnapCaption: $("inputSnapCaption"),
     inputSnapTime: $("inputSnapTime"),
     inputSnapDuration: $("inputSnapDuration"),
+    photoSecsField: $("photoSecsField"),
     btnSendSnap: $("btnSendSnap"),
 
     inputDividerText: $("inputDividerText"),
@@ -63,14 +70,16 @@
   };
 
   let activeSender = "them";
+  let activeMediaMode = "snap"; // "snap" | "media"
   let isTypingVisible = false;
   let viewerRaf = null;
-  let viewerPhotoTimer = null;
   let activeSnapId = null;
+  let activeViewerIsDirectMedia = false;
   let toastTimeout = null;
   const mediaUrls = new Map();
 
   const defaultSettings = {
+    theme: "light",
     contactName: "Maya",
     contactSub: "",
     avatarDataUrl: "",
@@ -84,7 +93,7 @@
     messages: [],
   };
 
-  // ===== IndexedDB for Local Video/Photo Snap Blobs =====
+  // ===== IndexedDB for Local Video/Photo Blobs =====
   function openMediaDb() {
     return new Promise((resolve, reject) => {
       if (!window.indexedDB) return resolve(null);
@@ -219,10 +228,16 @@
     return parts.join("");
   }
 
+  function formatDuration(seconds) {
+    if (!isFinite(seconds) || seconds < 0) return "";
+    const mins = Math.floor(seconds / 60);
+    const secs = Math.floor(seconds % 60);
+    return `${mins}:${secs < 10 ? "0" : ""}${secs}`;
+  }
+
   // ===== Authentic iOS Snapchat Snap Icons (Arrow = Sent, Square = Received) =====
   function createSnapIconSvg(sender, opened) {
     if (sender === "me") {
-      // Sent snap: solid or hollow right-pointing rounded triangle arrow
       if (opened) {
         return `<svg width="15" height="15" viewBox="0 0 18 18" fill="none" aria-hidden="true">
           <path d="M4.2 3.1c0-.95 1.04-1.53 1.85-1.03l9.2 5.63c.77.47.77 1.59 0 2.06l-9.2 5.63c-.81.5-1.85-.08-1.85-1.03V3.1Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
@@ -233,7 +248,6 @@
       </svg>`;
     }
 
-    // Received snap: solid or hollow rounded square
     if (opened) {
       return `<svg width="15" height="15" viewBox="0 0 18 18" fill="none" aria-hidden="true">
         <rect x="2.6" y="2.6" width="12.8" height="12.8" rx="3.2" stroke="currentColor" stroke-width="2.1"/>
@@ -269,19 +283,18 @@
   }
 
   // ===== Demo Data =====
-  function createDemoSnapSvgDataUrl() {
+  function createDemoSvgDataUrl(title, sub, c1, c2) {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="786" height="1704" viewBox="0 0 786 1704">
       <defs>
         <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="#1b1f3b"/>
-          <stop offset="50%" stop-color="#452c63"/>
-          <stop offset="100%" stop-color="#e06c9f"/>
+          <stop offset="0%" stop-color="${c1}"/>
+          <stop offset="100%" stop-color="${c2}"/>
         </linearGradient>
       </defs>
       <rect width="786" height="1704" fill="url(#g)"/>
-      <circle cx="393" cy="680" r="180" fill="rgba(255,255,255,0.12)"/>
-      <text x="393" y="695" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="38" font-weight="700">SAMPLE SNAP</text>
-      <text x="393" y="750" text-anchor="middle" fill="rgba(255,255,255,0.8)" font-family="sans-serif" font-size="24">Upload your own video in the panel</text>
+      <circle cx="393" cy="660" r="175" fill="rgba(255,255,255,0.14)"/>
+      <text x="393" y="675" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="38" font-weight="700">${title}</text>
+      <text x="393" y="730" text-anchor="middle" fill="rgba(255,255,255,0.85)" font-family="sans-serif" font-size="24">${sub}</text>
     </svg>`;
     return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
   }
@@ -311,28 +324,26 @@
         type: "snap",
         sender: "me",
         mediaType: "video",
-        inlineSrc: createDemoSnapSvgDataUrl(),
+        inlineSrc: createDemoSvgDataUrl("SENT SNAP", "Tap-to-view video snap", "#2a1b4e", "#9b55d6"),
         caption: "look what happened 😭",
         timeLabel: "4m ago",
-        duration: 5,
-        opened: true,
-      },
-      {
-        id: uid(),
-        type: "snap",
-        sender: "them",
-        mediaType: "photo",
-        inlineSrc: createDemoSnapSvgDataUrl(),
-        caption: "caught in 4k 👀",
-        timeLabel: "2m ago",
         duration: 5,
         opened: false,
       },
       {
         id: uid(),
+        type: "media",
+        sender: "them",
+        mediaType: "photo",
+        inlineSrc: createDemoSvgDataUrl("CHAT MEDIA", "Tap thumbnail to expand", "#12263a", "#e06c9f"),
+        caption: "saved straight from camera roll 👀",
+        timeLabel: "2m ago",
+      },
+      {
+        id: uid(),
         type: "chat",
         sender: "them",
-        text: "open that snap rn before i delete it",
+        text: "tap that pic rn 😭",
         saved: false,
         status: "",
       },
@@ -360,6 +371,12 @@
 
   function applySettings() {
     const s = state.settings;
+    const isDark = s.theme === "dark";
+
+    els.phoneFrame.classList.toggle("dark-mode", isDark);
+    els.btnThemeLight.classList.toggle("active-neutral", !isDark);
+    els.btnThemeDark.classList.toggle("active-neutral", isDark);
+
     els.headerContactName.textContent = s.contactName || "Maya";
     els.headerContactSub.innerHTML = renderAppleEmojiHtml(s.contactSub || "");
     els.typingLabel.textContent = `${s.contactName || "Maya"} is typing`;
@@ -367,12 +384,17 @@
 
     const batt = Math.max(5, Math.min(100, Number(s.battery) || 82));
     els.batteryFill.style.width = `${batt}%`;
-    els.batteryFill.style.background = batt <= 20 ? "#ff3b30" : "#000";
+    if (batt <= 20) {
+      els.batteryFill.style.background = isDark ? "#ff453a" : "#ff3b30";
+    } else {
+      els.batteryFill.style.background = isDark ? "#ffffff" : "#000000";
+    }
 
     const scale = Number(s.scale) || 1;
     document.documentElement.style.setProperty("--phone-scale", String(scale));
 
     renderAvatarInto(els.headerAvatar, s.contactName, s.avatarDataUrl);
+    renderAvatarInto(els.typingAvatar, s.contactName, s.avatarDataUrl);
 
     els.inputContactName.value = s.contactName;
     els.inputContactSub.value = s.contactSub;
@@ -428,8 +450,6 @@
       sub.className = "snap-card-sub";
       if (item.opened) {
         sub.textContent = item.timeLabel || "Just now";
-      } else if (item.sender === "me") {
-        sub.textContent = item.timeLabel ? `Tap to view · ${item.timeLabel}` : "Tap to view";
       } else {
         sub.textContent = item.timeLabel ? `Tap to view · ${item.timeLabel}` : "Tap to view";
       }
@@ -442,6 +462,62 @@
       card.addEventListener("click", (e) => {
         e.stopPropagation();
         openSnap(item);
+      });
+
+      rail.appendChild(card);
+    } else if (item.type === "media") {
+      const src = mediaUrls.get(item.id) || item.inlineSrc;
+      const card = document.createElement("div");
+      card.className = "chat-media-card";
+
+      if (src) {
+        if (item.mediaType === "video") {
+          const vid = document.createElement("video");
+          vid.className = "chat-media-thumb";
+          vid.muted = true;
+          vid.playsInline = true;
+          vid.preload = "metadata";
+          vid.src = `${src}#t=0.1`;
+
+          const durBadge = document.createElement("div");
+          durBadge.className = "chat-media-duration";
+          durBadge.textContent = item.videoDurationLabel || "VIDEO";
+          vid.addEventListener("loadedmetadata", () => {
+            if (isFinite(vid.duration) && vid.duration > 0) {
+              const formatted = formatDuration(vid.duration);
+              durBadge.textContent = formatted;
+              item.videoDurationLabel = formatted;
+            }
+          });
+
+          const playBtn = document.createElement("div");
+          playBtn.className = "chat-media-play";
+          playBtn.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M6.5 4.8c0-1.15 1.25-1.85 2.23-1.26l11.2 6.7c.95.57.95 1.95 0 2.52l-11.2 6.7c-.98.59-2.23-.11-2.23-1.26V4.8Z"/>
+          </svg>`;
+
+          card.appendChild(vid);
+          card.appendChild(playBtn);
+          card.appendChild(durBadge);
+        } else {
+          const img = document.createElement("img");
+          img.className = "chat-media-thumb";
+          img.src = src;
+          img.alt = "Chat photo";
+          card.appendChild(img);
+        }
+      }
+
+      if (item.caption && item.caption.trim()) {
+        const cap = document.createElement("div");
+        cap.className = "chat-media-caption";
+        cap.innerHTML = renderAppleEmojiHtml(item.caption.trim());
+        card.appendChild(cap);
+      }
+
+      card.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openDirectMedia(item);
       });
 
       rail.appendChild(card);
@@ -509,7 +585,7 @@
         return;
       }
 
-      // Stack consecutive messages/snaps from the same sender under ONE header & rail
+      // Stack consecutive items from the same sender under ONE header & rail
       if (!currentGroup || currentSender !== item.sender) {
         flushGroup();
         currentSender = item.sender;
@@ -552,26 +628,24 @@
     renderFeed(false);
   }
 
-  // ===== Full-Screen Tap-to-View Snap Player =====
+  // ===== Full-Screen Viewer (Handles Both Tap-to-View Snaps & Direct Chat Media) =====
   function stopSnapViewer(markOpened = true) {
     if (viewerRaf) {
       cancelAnimationFrame(viewerRaf);
       viewerRaf = null;
     }
-    if (viewerPhotoTimer) {
-      clearTimeout(viewerPhotoTimer);
-      viewerPhotoTimer = null;
-    }
 
     els.viewerVideo.pause();
+    els.viewerVideo.loop = false;
+    els.viewerVideo.onended = null;
     els.viewerVideo.removeAttribute("src");
     els.viewerVideo.load();
     els.viewerImage.style.display = "none";
     els.viewerVideo.style.display = "none";
     els.viewerProgress.style.width = "0%";
-    els.snapViewer.classList.remove("active");
+    els.snapViewer.classList.remove("active", "media-mode", "media-photo");
 
-    if (markOpened && activeSnapId) {
+    if (markOpened && !activeViewerIsDirectMedia && activeSnapId) {
       const snap = state.messages.find((m) => m.id === activeSnapId);
       if (snap) {
         snap.opened = true;
@@ -580,6 +654,28 @@
       }
     }
     activeSnapId = null;
+    activeViewerIsDirectMedia = false;
+  }
+
+  function populateViewerHeader(item) {
+    const isMe = item.sender === "me";
+    const displayName = isMe ? "Me" : state.settings.contactName || "Maya";
+
+    els.viewerName.textContent = displayName;
+    els.viewerTime.textContent = item.timeLabel || "Just now";
+    renderAvatarInto(
+      els.viewerAvatar,
+      displayName,
+      isMe ? "" : state.settings.avatarDataUrl
+    );
+
+    if (item.caption && item.caption.trim()) {
+      els.viewerCaption.innerHTML = renderAppleEmojiHtml(item.caption.trim());
+      els.viewerCaption.classList.add("has-text");
+    } else {
+      els.viewerCaption.innerHTML = "";
+      els.viewerCaption.classList.remove("has-text");
+    }
   }
 
   function openSnap(snap) {
@@ -589,36 +685,22 @@
 
     const src = mediaUrls.get(snap.id) || snap.inlineSrc;
     if (!src) {
-      alert("This snap's video file is no longer cached. Please re-attach it from the panel.");
+      alert("This snap's file is no longer cached. Please re-attach it from the panel.");
       return;
     }
 
     activeSnapId = snap.id;
-    const isMe = snap.sender === "me";
-    const displayName = isMe ? "Me" : state.settings.contactName || "Maya";
-
-    els.viewerName.textContent = displayName;
-    els.viewerTime.textContent = snap.timeLabel || "Just now";
-    renderAvatarInto(
-      els.viewerAvatar,
-      displayName,
-      isMe ? "" : state.settings.avatarDataUrl
-    );
-
-    if (snap.caption && snap.caption.trim()) {
-      els.viewerCaption.innerHTML = renderAppleEmojiHtml(snap.caption.trim());
-      els.viewerCaption.classList.add("has-text");
-    } else {
-      els.viewerCaption.innerHTML = "";
-      els.viewerCaption.classList.remove("has-text");
-    }
+    activeViewerIsDirectMedia = false;
+    populateViewerHeader(snap);
 
     els.viewerProgress.style.width = "0%";
+    els.snapViewer.classList.remove("media-mode", "media-photo");
     els.snapViewer.classList.add("active");
 
     if (snap.mediaType === "video") {
       els.viewerImage.style.display = "none";
       els.viewerVideo.style.display = "block";
+      els.viewerVideo.loop = false;
       els.viewerVideo.src = src;
       els.viewerVideo.currentTime = 0;
       els.viewerVideo.muted = false;
@@ -673,6 +755,57 @@
     }
   }
 
+  function openDirectMedia(item) {
+    const src = mediaUrls.get(item.id) || item.inlineSrc;
+    if (!src) {
+      alert("This media file is no longer cached. Please re-attach it from the panel.");
+      return;
+    }
+
+    activeSnapId = item.id;
+    activeViewerIsDirectMedia = true;
+    populateViewerHeader(item);
+
+    els.viewerProgress.style.width = "0%";
+    els.snapViewer.classList.add("active", "media-mode");
+    els.snapViewer.classList.toggle("media-photo", item.mediaType !== "video");
+
+    if (item.mediaType === "video") {
+      els.viewerImage.style.display = "none";
+      els.viewerVideo.style.display = "block";
+      els.viewerVideo.loop = true;
+      els.viewerVideo.onended = null;
+      els.viewerVideo.src = src;
+      els.viewerVideo.currentTime = 0;
+      els.viewerVideo.muted = false;
+
+      const tickMediaVideo = () => {
+        const vid = els.viewerVideo;
+        if (!els.snapViewer.classList.contains("active")) return;
+        if (vid.duration && isFinite(vid.duration)) {
+          const pct = Math.min(100, (vid.currentTime / vid.duration) * 100);
+          els.viewerProgress.style.width = `${pct}%`;
+        }
+        viewerRaf = requestAnimationFrame(tickMediaVideo);
+      };
+
+      els.viewerVideo
+        .play()
+        .then(() => {
+          viewerRaf = requestAnimationFrame(tickMediaVideo);
+        })
+        .catch(() => {
+          els.viewerVideo.muted = true;
+          els.viewerVideo.play().catch(() => {});
+          viewerRaf = requestAnimationFrame(tickMediaVideo);
+        });
+    } else {
+      els.viewerVideo.style.display = "none";
+      els.viewerImage.style.display = "block";
+      els.viewerImage.src = src;
+    }
+  }
+
   // ===== Record Mode =====
   function showToast(msg) {
     els.recordToast.textContent = msg;
@@ -695,11 +828,24 @@
     }
   }
 
-  // ===== Sender Switcher =====
+  // ===== Switchers =====
   function setSender(sender) {
     activeSender = sender;
     els.btnSenderThem.classList.toggle("active-them", sender === "them");
     els.btnSenderMe.classList.toggle("active-me", sender === "me");
+  }
+
+  function setMediaMode(mode) {
+    activeMediaMode = mode;
+    const isDirect = mode === "media";
+    els.btnMediaSnap.classList.toggle("active-purple", !isDirect);
+    els.btnMediaDirect.classList.toggle("active-them", isDirect);
+    els.photoSecsField.style.display = isDirect ? "none" : "flex";
+    els.btnSendSnap.textContent = isDirect
+      ? "Add Chat Media (Thumbnail)"
+      : "Add Tap-to-View Snap";
+    els.btnSendSnap.classList.toggle("btn-purple", !isDirect);
+    els.btnSendSnap.classList.toggle("btn-primary", isDirect);
   }
 
   // ===== Event Listeners =====
@@ -723,6 +869,19 @@
     });
 
     els.snapViewer.addEventListener("click", () => stopSnapViewer(true));
+
+    // Theme Light / Dark
+    els.btnThemeLight.addEventListener("click", () => {
+      state.settings.theme = "light";
+      saveState();
+      applySettings();
+    });
+
+    els.btnThemeDark.addEventListener("click", () => {
+      state.settings.theme = "dark";
+      saveState();
+      applySettings();
+    });
 
     // Contact & iOS Status Bar inputs
     els.inputContactName.addEventListener("input", () => {
@@ -774,9 +933,11 @@
       applySettings();
     });
 
-    // Sender buttons
+    // Sender & Media Mode buttons
     els.btnSenderThem.addEventListener("click", () => setSender("them"));
     els.btnSenderMe.addEventListener("click", () => setSender("me"));
+    els.btnMediaSnap.addEventListener("click", () => setMediaMode("snap"));
+    els.btnMediaDirect.addEventListener("click", () => setMediaMode("media"));
 
     // Quick Apple emoji strip
     els.emojiStrip.querySelectorAll(".emoji-chip").forEach((chip) => {
@@ -817,7 +978,7 @@
       }
     });
 
-    // Attach video or photo snap
+    // Attach Tap-to-View Snap OR Direct Chat Media Thumbnail
     els.btnSendSnap.addEventListener("click", async () => {
       const file = els.inputSnapFile.files && els.inputSnapFile.files[0];
       if (!file) {
@@ -831,16 +992,27 @@
       mediaUrls.set(id, blobUrl);
       await saveMediaBlob(id, file);
 
-      state.messages.push({
-        id,
-        type: "snap",
-        sender: activeSender,
-        mediaType,
-        caption: els.inputSnapCaption.value.trim(),
-        timeLabel: els.inputSnapTime.value.trim() || "Just now",
-        duration: Math.max(1, Number(els.inputSnapDuration.value) || 5),
-        opened: false,
-      });
+      if (activeMediaMode === "media") {
+        state.messages.push({
+          id,
+          type: "media",
+          sender: activeSender,
+          mediaType,
+          caption: els.inputSnapCaption.value.trim(),
+          timeLabel: els.inputSnapTime.value.trim() || "Just now",
+        });
+      } else {
+        state.messages.push({
+          id,
+          type: "snap",
+          sender: activeSender,
+          mediaType,
+          caption: els.inputSnapCaption.value.trim(),
+          timeLabel: els.inputSnapTime.value.trim() || "Just now",
+          duration: Math.max(1, Number(els.inputSnapDuration.value) || 5),
+          opened: false,
+        });
+      }
 
       els.inputSnapFile.value = "";
       els.inputSnapCaption.value = "";
@@ -897,6 +1069,7 @@
     const hasSaved = loadState();
     await loadAllMediaBlobs();
     bindEvents();
+    setMediaMode("snap");
     if (!hasSaved || state.messages.length === 0) {
       loadDemoConversation();
     } else {
