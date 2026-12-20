@@ -69,6 +69,8 @@
     inputSnapTime: $("inputSnapTime"),
     inputSnapDuration: $("inputSnapDuration"),
     photoSecsField: $("photoSecsField"),
+    snapOpenedRow: $("snapOpenedRow"),
+    chkSnapStartOpened: $("chkSnapStartOpened"),
     btnSendSnap: $("btnSendSnap"),
 
     inputDividerText: $("inputDividerText"),
@@ -98,8 +100,9 @@
     theme: "light",
     squareCorners: true,
     showIsland: false,
-    autoResetSnaps: true,
-    recordQuality: "hd1080",
+    autoResetSnaps: false,
+    recordQuality: "retina3x",
+    v2DefaultsApplied: true,
     contactName: "Maya",
     contactSub: "",
     avatarDataUrl: "",
@@ -200,7 +203,6 @@
   }
 
   // ===== Extract Static JPEG Poster for Inline Video Thumbnails =====
-  // Prevents live <video> elements in the chat feed from stealing Android decoders or turning black
   function extractVideoPoster(blobUrl) {
     return new Promise((resolve) => {
       const tempVid = document.createElement("video");
@@ -231,14 +233,14 @@
         try {
           const vw = tempVid.videoWidth || 352;
           const vh = tempVid.videoHeight || 476;
-          const maxW = 360;
+          const maxW = 540;
           const scale = Math.min(1, maxW / vw);
           const c = document.createElement("canvas");
           c.width = Math.max(2, Math.round(vw * scale));
           c.height = Math.max(2, Math.round(vh * scale));
           const cx = c.getContext("2d");
           cx.drawImage(tempVid, 0, 0, c.width, c.height);
-          finish(c.toDataURL("image/jpeg", 0.88), durLabel);
+          finish(c.toDataURL("image/jpeg", 0.9), durLabel);
         } catch (_) {
           finish("", durLabel);
         }
@@ -389,8 +391,19 @@
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === "object") {
-          state.settings = { ...defaultSettings, ...(parsed.settings || {}) };
+          const loadedSettings = { ...defaultSettings, ...(parsed.settings || {}) };
+          // One-time upgrade so existing users get 3x Retina & keep Opened snaps intact in Record Mode
+          if (!parsed.settings || !parsed.settings.v2DefaultsApplied) {
+            loadedSettings.recordQuality = "retina3x";
+            loadedSettings.autoResetSnaps = false;
+            loadedSettings.v2DefaultsApplied = true;
+          }
+          if (!["retina3x", "ultra", "hd1080"].includes(loadedSettings.recordQuality)) {
+            loadedSettings.recordQuality = "retina3x";
+          }
+          state.settings = loadedSettings;
           state.messages = Array.isArray(parsed.messages) ? parsed.messages : [];
+          saveState();
           return true;
         }
       }
@@ -400,17 +413,17 @@
 
   // ===== Demo Data =====
   function createDemoSvgDataUrl(title, sub, c1, c2) {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="786" height="1704" viewBox="0 0 786 1704">
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="2556" viewBox="0 0 1180 2556">
       <defs>
         <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stop-color="${c1}"/>
           <stop offset="100%" stop-color="${c2}"/>
         </linearGradient>
       </defs>
-      <rect width="786" height="1704" fill="url(#g)"/>
-      <circle cx="393" cy="660" r="175" fill="rgba(255,255,255,0.14)"/>
-      <text x="393" y="675" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="38" font-weight="700">${title}</text>
-      <text x="393" y="730" text-anchor="middle" fill="rgba(255,255,255,0.85)" font-family="sans-serif" font-size="24">${sub}</text>
+      <rect width="1180" height="2556" fill="url(#g)"/>
+      <circle cx="590" cy="990" r="260" fill="rgba(255,255,255,0.14)"/>
+      <text x="590" y="1010" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="56" font-weight="700">${title}</text>
+      <text x="590" y="1095" text-anchor="middle" fill="rgba(255,255,255,0.85)" font-family="sans-serif" font-size="36">${sub}</text>
     </svg>`;
     return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
   }
@@ -446,11 +459,11 @@
         type: "snap",
         sender: "me",
         mediaType: "video",
-        inlineSrc: createDemoSvgDataUrl("SENT SNAP", "Tap-to-view video snap", "#2a1b4e", "#9b55d6"),
+        inlineSrc: createDemoSvgDataUrl("SENT SNAP", "Tap to replay anytime", "#2a1b4e", "#9b55d6"),
         caption: "look what happened 😭",
         timeLabel: "4m ago",
         duration: 5,
-        opened: false,
+        opened: true,
       },
       {
         id: uid(),
@@ -550,8 +563,8 @@
     els.btnThemeDark.classList.toggle("active-neutral", isDark);
     els.chkSquareRecord.checked = Boolean(s.squareCorners);
     els.chkShowIsland.checked = Boolean(s.showIsland);
-    if (els.chkAutoResetSnaps) els.chkAutoResetSnaps.checked = s.autoResetSnaps !== false;
-    if (els.selectRecordQuality) els.selectRecordQuality.value = s.recordQuality || "hd1080";
+    if (els.chkAutoResetSnaps) els.chkAutoResetSnaps.checked = Boolean(s.autoResetSnaps);
+    if (els.selectRecordQuality) els.selectRecordQuality.value = s.recordQuality || "retina3x";
 
     els.headerContactName.textContent = s.contactName || "Maya";
     els.headerContactSub.innerHTML = renderAppleEmojiHtml(s.contactSub || "");
@@ -643,7 +656,7 @@
       const sub = document.createElement("div");
       sub.className = "snap-card-sub";
       if (item.opened) {
-        sub.textContent = item.timeLabel || "Just now";
+        sub.textContent = item.timeLabel ? `Tap to replay · ${item.timeLabel}` : "Tap to replay";
       } else {
         sub.textContent = item.timeLabel ? `Tap to view · ${item.timeLabel}` : "Tap to view";
       }
@@ -674,7 +687,6 @@
             img.alt = "Video thumbnail";
             card.appendChild(img);
           } else {
-            // Brief fallback while poster extracts
             const placeholder = document.createElement("div");
             placeholder.className = "chat-media-thumb";
             placeholder.style.background = "#1a1d24";
@@ -756,6 +768,24 @@
 
     const actions = document.createElement("div");
     actions.className = "msg-actions";
+
+    // For Snaps: 1-tap toggle between Opened and New/Delivered
+    if (item.type === "snap") {
+      const toggleStateBtn = document.createElement("button");
+      toggleStateBtn.type = "button";
+      toggleStateBtn.className = "msg-act-btn";
+      toggleStateBtn.title = item.opened ? "Switch to New / Unopened" : "Switch to Opened (Replayable)";
+      toggleStateBtn.innerHTML = item.opened
+        ? `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>`
+        : `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12Z"/><line x1="3" y1="3" x2="21" y2="21"/></svg>`;
+      toggleStateBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        item.opened = !item.opened;
+        saveState();
+        renderFeed(false);
+      });
+      actions.appendChild(toggleStateBtn);
+    }
 
     const replyBtn = document.createElement("button");
     replyBtn.type = "button";
@@ -937,7 +967,6 @@
       viewerRaf = null;
     }
 
-    // Pause cleanly WITHOUT removing src or calling load(), which stalls Web-Audio-bound video on Android Chrome
     els.viewerVideo.pause();
     els.viewerVideo.loop = false;
     els.viewerVideo.onended = null;
@@ -948,7 +977,7 @@
 
     if (markOpened && !activeViewerIsDirectMedia && activeSnapId) {
       const snap = state.messages.find((m) => m.id === activeSnapId);
-      if (snap) {
+      if (snap && !snap.opened) {
         snap.opened = true;
         saveState();
         renderFeed(false);
@@ -979,11 +1008,8 @@
     }
   }
 
+  // Opened snaps remain playable/replayable in both Edit Mode and Record Mode
   function openSnap(snap) {
-    if (snap.opened && document.body.classList.contains("record-mode")) {
-      return;
-    }
-
     const src = mediaUrls.get(snap.id) || snap.inlineSrc;
     if (!src) {
       alert("This snap's file is no longer cached. Please re-attach it from the panel.");
@@ -1096,7 +1122,7 @@
       return;
     }
     let needsRender = false;
-    if (state.settings.autoResetSnaps !== false) {
+    if (state.settings.autoResetSnaps === true) {
       if (resetAllSnapsIfNeeded()) needsRender = true;
     }
     if (openReactionPickerId) {
@@ -1110,7 +1136,7 @@
     document.body.classList.add("record-mode");
     requestAnimationFrame(() => {
       window.SpoofChatRecorder.start(
-        { quality: state.settings.recordQuality || "hd1080" },
+        { quality: state.settings.recordQuality || "retina3x" },
         () => {
           document.body.classList.remove("record-mode");
         },
@@ -1143,7 +1169,7 @@
 
     if (shouldEnable) {
       let needsRender = false;
-      if (state.settings.autoResetSnaps !== false && resetAllSnapsIfNeeded()) {
+      if (state.settings.autoResetSnaps === true && resetAllSnapsIfNeeded()) {
         needsRender = true;
       }
       if (openReactionPickerId) {
@@ -1174,6 +1200,9 @@
     els.btnMediaSnap.classList.toggle("active-purple", !isDirect);
     els.btnMediaDirect.classList.toggle("active-them", isDirect);
     els.photoSecsField.style.display = isDirect ? "none" : "flex";
+    if (els.snapOpenedRow) {
+      els.snapOpenedRow.style.display = isDirect ? "none" : "flex";
+    }
     els.btnSendSnap.textContent = isDirect
       ? "Add Chat Media (Thumbnail)"
       : "Add Tap-to-View Snap";
@@ -1387,7 +1416,7 @@
               caption: els.inputSnapCaption.value.trim(),
               timeLabel: els.inputSnapTime.value.trim() || "Just now",
               duration: Math.max(1, Number(els.inputSnapDuration.value) || 5),
-              opened: false,
+              opened: Boolean(els.chkSnapStartOpened && els.chkSnapStartOpened.checked),
             };
 
       if (activeReply) {
