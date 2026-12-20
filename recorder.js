@@ -4,9 +4,11 @@
   const FONT_STACK =
     '"Avenir Next", "Plus Jakarta Sans", "Nunito Sans", -apple-system, BlinkMacSystemFont, sans-serif';
 
+  // Exact iPhone 9:19.5 presets with even dimensions for sharp H.264 High Profile encoding & modest file sizes
   const QUALITY_PRESETS = {
-    hd1080: { width: 1080, height: 2340, bitrate: 12_000_000, fps: 30 },
-    hd720: { width: 786, height: 1704, bitrate: 6_000_000, fps: 30 },
+    retina3x: { width: 1180, height: 2556, bitrate: 10_000_000, fps: 30 },
+    ultra: { width: 1368, height: 2964, bitrate: 13_500_000, fps: 30 },
+    hd1080: { width: 1080, height: 2340, bitrate: 7_500_000, fps: 30 },
   };
 
   let recorder = null;
@@ -17,7 +19,7 @@
   let startMs = 0;
   let canvasEl = null;
   let ctx = null;
-  let activePreset = QUALITY_PRESETS.hd1080;
+  let activePreset = QUALITY_PRESETS.retina3x;
   let audioCtx = null;
   let mediaAudioSource = null;
   let audioDest = null;
@@ -27,7 +29,10 @@
 
   function pickMimeType() {
     if (!window.MediaRecorder) return "";
+    // Prioritize H.264 High Profile Level 5.1 / 4.2 for razor-sharp 3x Retina text at modest bitrates
     const list = [
+      "video/mp4;codecs=avc1.640033,mp4a.40.2",
+      "video/mp4;codecs=avc1.64002a,mp4a.40.2",
       "video/mp4;codecs=avc1.640028,mp4a.40.2",
       "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
       "video/mp4",
@@ -1039,8 +1044,8 @@
       return;
     }
 
-    const qualityKey = (options && options.quality) || "hd1080";
-    activePreset = QUALITY_PRESETS[qualityKey] || QUALITY_PRESETS.hd1080;
+    const qualityKey = (options && options.quality) || "retina3x";
+    activePreset = QUALITY_PRESETS[qualityKey] || QUALITY_PRESETS.retina3x;
     lineCache = new WeakMap();
 
     if (!canvasEl) {
@@ -1100,7 +1105,8 @@
         lastBlobUrl = URL.createObjectURL(blob);
         triggerDownload(lastBlobUrl, ext);
         if (showToast) {
-          showToast(`Saved ${activePreset.width}×${activePreset.height} HD video (.${ext})!`);
+          const mb = (blob.size / (1024 * 1024)).toFixed(1);
+          showToast(`Saved ${activePreset.width}×${activePreset.height} (${mb} MB .${ext})`);
         }
       } else if (showToast) {
         showToast("Recording was empty — try recording for at least 1 second.");
